@@ -1,0 +1,195 @@
+/* Daftar Kuantitas (BoQ) — desktop datar, toolbar terang abu-biru, header
+   padat biru muda, pilihan biru, garis kisi halus. Kelas berprefiks boq-. */
+.boq { display: flex; flex-direction: column; gap: 10px; min-width: 0; color: #20384a; font-size: 12.5px; }
+.boq-toolbar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  background: #eef3f6; border: 1px solid #cfdbe3; border-radius: 6px; padding: 7px 9px;
+}
+.boq-tbtn { padding: 5px 9px; font-size: 12px; border-radius: 5px; }
+.boq-tbtn[aria-expanded="true"] { background: #dbeaf7; border-color: #a9cbe8; color: #17476e; }
+.boq-search {
+  display: inline-flex; align-items: center; gap: 6px; flex: 1 1 200px; max-width: 340px;
+  background: #fff; border: 1px solid #c9d6df; border-radius: 5px; padding: 0 8px; color: #5b7484;
+}
+.boq-search input { flex: 1; min-width: 0; border: 0; padding: 6px 0; font-size: 12.5px; background: transparent; }
+.boq-toolbar select {
+  padding: 6px 8px; font-size: 12.5px; background: #fff; color: #243445;
+  border: 1px solid #c9d6df; border-radius: 5px; max-width: 280px;
+}
+.boq-toolbar input:focus { outline: none; }
+.boq-search:focus-within, .boq-toolbar select:focus-visible { outline: 2px solid #2b7cbc; outline-offset: 1px; }
+.boq-chip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 360px;
+  background: #dbeaf7; border: 1px solid #a9cbe8; color: #17476e; border-radius: 5px;
+  padding: 3px 6px 3px 9px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.boq-chip button { display: inline-grid; place-items: center; padding: 2px; color: #17476e; border-radius: 4px; }
+.boq-chip button:hover { background: #bfdaf2; }
+.boq-count { color: #5b7484; font-size: 12px; margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.boq-tabular { font-variant-numeric: tabular-nums; }
+.boq-status {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  background: #eaf3fb; border: 1px solid #a9cbe8; border-radius: 6px;
+  color: #17476e; padding: 8px 10px; font-size: 12.5px; margin: 0;
+}
+.boq-status.boq-warn { background: #fff5e7; border-color: #e6c89a; color: #7a4510; }
+.boq-status .sbtn { margin-left: auto; padding: 3px 8px; font-size: 11.5px; }
+
+.boq-body { display: grid; grid-template-columns: 264px minmax(0, 1fr) 304px; gap: 10px; align-items: start; min-width: 0; }
+.boq.boq-notree .boq-body { grid-template-columns: minmax(0, 1fr) 304px; }
+.boq.boq-noinsp .boq-body { grid-template-columns: 264px minmax(0, 1fr); }
+.boq.boq-notree.boq-noinsp .boq-body { grid-template-columns: minmax(0, 1fr); }
+
+.boq-tree, .boq-inspector {
+  border: 1px solid #cfdbe3; border-radius: 6px; box-shadow: none; background: #fff;
+  min-width: 0; overflow: hidden;
+}
+.boq-phead {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  background: #e8f0f5; border-bottom: 1px solid #cfdbe3; padding: 7px 10px;
+  font-size: 12px; letter-spacing: .02em; color: #1f3a4d;
+}
+.boq-mini { padding: 2px 7px; font-size: 11px; border-radius: 4px; }
+.boq-pheadactions { display: inline-flex; gap: 6px; flex: none; }
+.boq button:focus-visible, .boq input:focus-visible, .boq select:focus-visible,
+.boq [tabindex]:focus-visible { outline: 2px solid #2b7cbc; outline-offset: 1px; }
+
+/* Pohon WBS */
+.boq-tsearch {
+  display: flex; align-items: center; gap: 6px; margin: 8px; color: #5b7484;
+  background: #fff; border: 1px solid #c9d6df; border-radius: 5px; padding: 0 7px;
+}
+.boq-tsearch input { flex: 1; min-width: 0; border: 0; padding: 6px 0; font-size: 12.5px; }
+.boq-tsearch input:focus { outline: none; }
+.boq-tsearch:focus-within { outline: 2px solid #2b7cbc; outline-offset: 1px; }
+.boq-tall { padding: 0 8px 6px; }
+.boq-tbody { overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; max-height: 62vh; padding: 0 2px 6px; }
+.boq-trow {
+  display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: center;
+  padding-right: 8px; border-radius: 4px;
+}
+.boq-trow:hover { background: #eef4f8; }
+.boq-trow.boq-on { background: #d3e8fb; }
+.boq-ttoggle {
+  display: inline-grid; place-items: center; width: 20px; height: 28px; flex: none;
+  color: #486579; border-radius: 4px; align-self: center;
+}
+button.boq-ttoggle:hover { background: #dbe9f3; }
+.boq-tseg {
+  display: flex; align-items: center; gap: 8px; min-width: 0; text-align: left;
+  padding: 4px 2px 4px 2px; border-radius: 4px; color: #20384a;
+}
+.boq-tseg:hover { background: #e2eef6; }
+.boq-trow.boq-on .boq-tseg, .boq-tall .boq-tseg[aria-current="true"] { font-weight: 650; }
+.boq-tmain { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.boq-tline1 { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.boq-tname {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 12.5px; line-height: 1.3;
+}
+.boq-trow[data-depth="0"] .boq-tname { font-weight: 650; }
+.boq-tall .boq-tname { font-weight: 650; }
+.boq-tcount {
+  flex: none; white-space: nowrap;
+  color: #748795; font-size: 11px; line-height: 1.35; font-variant-numeric: tabular-nums;
+}
+.boq-tsub {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  text-align: right; color: #33566e; font-size: 12px; line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+.boq-tfoot {
+  border-top: 1px solid #e2eaef; padding: 7px 10px; font-size: 11.5px; color: #33566e;
+  overflow-wrap: anywhere; font-variant-numeric: tabular-nums;
+}
+.boq-none { color: #697b88; padding: 10px; margin: 0; font-size: 12.5px; }
+
+/* Tabel tengah */
+.boq-center { min-width: 0; }
+.boq-center .panel, .boq-scroll { min-width: 0; }
+.ws .boq .xl-pane th { background: #d9e6ef; color: #1f3a4d; font-size: 11.5px; letter-spacing: .02em; }
+.ws .boq .xl-pane tbody tr.boq-selected td { background: #d3e8fb !important; }
+.ws .boq .xl-pane tbody tr.boq-selected { box-shadow: inset 3px 0 0 #2b7cbc; }
+.boq-line { padding: 0; border-bottom: 0; }
+.ws .boq .xl-pane :is(td, th) { padding: 4px 6px; }
+.ws .boq .xl-pane td.boq-code {
+  white-space: nowrap; font-size: 11.5px; padding-inline: 4px;
+  max-width: 122px; overflow: hidden; text-overflow: ellipsis;
+}
+.ws .boq .xl-pane td.boq-unit { white-space: nowrap; text-align: center; }
+.boq-line > span { display: block; min-width: 0; }
+.boq-name {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; overflow-wrap: anywhere; line-height: 1.3;
+}
+.boq-group {
+  display: block; max-width: 100%; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.ws .boq .xl-pane td.boq-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ws .boq .xl-pane td.boq-source .ws-tag { white-space: nowrap; font-size: 11px; padding: 2px 6px; }
+.ws .boq .xl-pane td.boq-act { width: 84px; min-width: 84px; }
+.boq-actions { gap: 4px; flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
+.boq-actions .sbtn {
+  padding: 3px 6px; font-size: 11px; border-radius: 4px;
+  white-space: normal; text-align: center; line-height: 1.25;
+}
+.boq-paging { justify-content: flex-end; padding: 8px 2px 0; }
+.boq-center .ws-empty { padding: 12px 4px; }
+
+/* Inspeksi */
+.boq-inspector { max-height: 78vh; overflow-y: auto; }
+.boq-detail { padding: 10px 12px 12px; }
+.boq-dtitle { display: flex; flex-direction: column; gap: 3px; padding-bottom: 8px; border-bottom: 1px solid #e2eaef; }
+.boq-dtitle b { font-size: 15px; color: #17476e; }
+.boq-dtitle > span { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.boq-dchips { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 3px; }
+.boq-detail h3 {
+  font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #33566e;
+  margin: 12px 0 6px; padding-top: 9px; border-top: 1px solid #e6edf1;
+}
+.boq-detail h3:first-of-type { border-top: 0; padding-top: 0; }
+.boq-crumbs { font-size: 12.5px; overflow-wrap: anywhere; margin: 0 0 4px; }
+.boq-small { color: #5b7484; font-size: 12px; margin: 4px 0; overflow-wrap: anywhere; }
+.boq-fact {
+  display: flex; justify-content: space-between; gap: 12px; align-items: baseline;
+  padding: 4px 0; border-bottom: 1px solid #e9eff3; font-size: 12.5px;
+}
+.boq-fact span { color: #5b7484; }
+.boq-fact b { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.boq-wrap { overflow-wrap: anywhere; white-space: normal; }
+.boq-formula {
+  background: #eef3f6; border: 1px solid #d3e0e8; border-radius: 5px;
+  padding: 7px 9px; font-size: 12.5px; font-variant-numeric: tabular-nums; margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+.boq-elem {
+  display: flex; gap: 8px; align-items: flex-start; padding: 7px 0;
+  border-bottom: 1px solid #e9eff3;
+}
+.boq-elemmain { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.boq-elemmain b { font-size: 12.5px; overflow-wrap: anywhere; }
+.boq-elemmain small { color: #5b7484; font-size: 11.5px; overflow-wrap: anywhere; }
+.boq-linkbtn { flex: none; padding: 4px 8px; font-size: 11.5px; border-radius: 4px; color: #17476e; border-color: #a9cbe8; }
+.boq-linkbtn:hover { background: #dbeaf7; }
+.boq-dactions { padding-top: 10px; gap: 6px; }
+
+/* Di bawah 1500px inspeksi turun ke bawah agar tabel tengah tetap muat
+   tanpa scroll-x awal (viewport 1280/1366); di bawah 1150px satu kolom. */
+@media (max-width: 1500px) {
+  .boq-body { grid-template-columns: 248px minmax(0, 1fr); }
+  .boq.boq-notree .boq-body { grid-template-columns: minmax(0, 1fr); }
+  .boq.boq-notree.boq-noinsp .boq-body { grid-template-columns: minmax(0, 1fr); }
+  .boq-inspector { grid-column: 1 / -1; max-height: 46vh; }
+  .boq-toolbar select { flex: 1 1 160px; min-width: 0; }
+  .boq-search { flex: 1 1 180px; }
+}
+@media (max-width: 1150px) {
+  .boq-body, .boq.boq-notree .boq-body, .boq.boq-noinsp .boq-body,
+  .boq.boq-notree.boq-noinsp .boq-body { display: flex; flex-direction: column; }
+  .boq-tree, .boq-inspector, .boq-center { width: 100%; }
+  .boq-tbody { max-height: 260px; }
+  .boq-inspector { max-height: 52vh; }
+  .boq-search { max-width: none; }
+  .boq-count { margin-left: 0; }
+}

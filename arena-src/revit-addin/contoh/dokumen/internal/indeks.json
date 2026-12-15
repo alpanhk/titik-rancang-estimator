@@ -1,0 +1,29 @@
+{
+  "proyek": "TR-UJI-01",
+  "revisi": 1,
+  "status": "Draf",
+  "profil": "Internal",
+  "waktu": "2026-12-12T22:16:33.0539985Z",
+  "berkas": [
+    {
+      "berkas": "Buku-1-Estimasi.pdf",
+      "sha256": "B680329B86E53B0B30AECAA26C905BDD6D80A4A7FA852BBE52212121A8E34C1D"
+    },
+    {
+      "berkas": "Buku-2-Jadwal.pdf",
+      "sha256": "0C7B0D66A009BCD82C3D4E379064B15468A2B68BA8DA435F56481019841935BB"
+    },
+    {
+      "berkas": "Buku-3-Progres.pdf",
+      "sha256": "F306DED97FE61DE9D819A7290442EF2AFB365C65FF8A5F1DCD7E8F16D1FDF166"
+    },
+    {
+      "berkas": "Estimasi.xlsx",
+      "sha256": "5756543524A02DD1E18952A942FF594EC99EB396F648F86366FF279F1B8DFA9E"
+    },
+    {
+      "berkas": "Formulir-opname.docx",
+      "sha256": "0E8E6EBE616CFF24A55EC185ED2EADB44515388EEBE7EA61F681AF22CD9F0D8F"
+    }
+  ]
+}

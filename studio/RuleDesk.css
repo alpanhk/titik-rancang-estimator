@@ -1,0 +1,26 @@
+/* R11 Rules: panel Aturan ukur — abu-biru desktop, garis tipis, padat. */
+.rule-desk{display:grid;gap:10px;border:1px solid #c3d2dd;border-radius:9px;background:#f4f8fa;color:#173349;font-size:13px;line-height:1.45;padding:12px 14px;min-width:0}
+.rule-desk h3{font-size:16px;font-weight:650;margin:0;color:#152f43}
+.rule-desk h4{font-size:13px;font-weight:650;margin:0 0 7px;color:#24455f}
+.rule-desk p{margin:0;color:#456177}
+.rule-desk small{color:#5a7185;font-size:12px}
+.rule-desk .rd-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.rule-desk .rd-head small{display:block;margin-top:2px}
+.rule-desk .rd-step{border:1px solid #d4dee5;border-radius:8px;background:#fff;padding:9px 11px;display:grid;gap:7px}
+.rule-desk .rd-grid{display:flex;flex-wrap:wrap;gap:9px;align-items:flex-end}
+.rule-desk label{flex:1;min-width:140px;font-size:13px;font-weight:550;color:#39566c}
+.rule-desk input:not([type=checkbox]),.rule-desk select{display:block;min-width:0;width:100%;border:1px solid #c3d2dd;border-radius:7px;background:#fff;color:#142f44;min-height:35px;padding:6px 9px;margin-top:5px;font:inherit;font-size:13.5px}
+.rule-desk input[type=checkbox]{width:17px;height:17px;accent-color:#0f6873;vertical-align:middle;cursor:pointer}
+.rule-desk .rd-list{display:grid;border-top:1px solid #e3ebef}
+.rule-desk .rd-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;border-bottom:1px solid #e8eff3;padding:7px 2px}
+.rule-desk .rd-row b{font-size:13px;color:#142f44;overflow-wrap:anywhere}
+.rule-desk .rd-row strong{font-size:13px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rule-desk .rd-row small{display:block}
+.rule-desk .rd-warn{color:#7f420e;background:#fff4e5;border-radius:6px;padding:6px 9px}
+.rule-desk .rd-warn-inline{color:#85470b}
+.rule-desk .rd-msg{color:#123e40;background:#e8f3f1;border:1px solid #cfe3de;border-radius:6px;padding:7px 10px}
+.rule-desk .rd-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;position:sticky;bottom:6px;background:#edf2f6;border:1px solid #c9d6df;border-radius:8px;padding:9px 11px;z-index:5}
+.rule-desk .rd-agree{flex:1;min-width:220px;font-weight:550;color:#24455f}
+.rule-desk .rd-note{color:#5a7185}
+.rule-desk details summary{cursor:pointer;font-weight:550;color:#24455f}
+@media(max-width:760px){.rule-desk .rd-row{grid-template-columns:minmax(0,1fr)}.rule-desk .rd-row strong{text-align:left;white-space:normal}}

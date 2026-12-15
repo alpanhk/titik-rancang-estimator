@@ -1,0 +1,50 @@
+/* Panel Audit kuantitas R12 — datar, padat, kelas berprefiks qs-. */
+.qs-panel {
+  border: 1px solid #b9d2e8; border-radius: 6px; box-shadow: none; background: #f7fbfe;
+  min-width: 0; overflow: hidden;
+}
+.qs-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  background: #dbeaf7; border-bottom: 1px solid #b9d2e8; padding: 7px 10px;
+  font-size: 12.5px; color: #17476e;
+}
+.qs-head strong { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.qs-mini { padding: 2px 7px; font-size: 11px; border-radius: 4px; }
+.qs-badge {
+  background: #b5501a; color: #fff; border-radius: 10px; padding: 1px 8px;
+  font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.qs-stats { padding: 8px 12px 2px; }
+.qs-stats p { color: #476274; font-size: 12px; margin: 0 0 4px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.qs-empty { color: #476274; font-size: 12.5px; padding: 6px 12px 12px; margin: 0; }
+.qs-list { list-style: none; margin: 0; padding: 6px 10px 10px; display: flex; flex-direction: column; gap: 8px; max-height: 44vh; overflow-y: auto; }
+.qs-item {
+  background: #fff; border: 1px solid #cfdbe3; border-left: 3px solid #2b7cbc;
+  border-radius: 5px; padding: 8px 10px; min-width: 0;
+}
+.qs-itemhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.qs-itemhead b { font-size: 13px; color: #17476e; overflow-wrap: anywhere; }
+.qs-kind {
+  flex: none; font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+  border-radius: 4px; padding: 2px 7px; background: #e8f0f5; color: #33566e; border: 1px solid #cfdbe3;
+}
+.qs-kind-dimensi { background: #dbeaf7; border-color: #a9cbe8; color: #17476e; }
+.qs-kind-mutu { background: #fff1e0; border-color: #e6c89a; color: #7a4510; }
+.qs-kind-satuan { background: #e6f2ee; border-color: #a9cec0; color: #175c46; }
+.qs-count { margin-left: auto; color: #5b7484; font-size: 11.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.qs-sebab { color: #334e63; font-size: 12.5px; margin: 6px 0 4px; overflow-wrap: anywhere; }
+.qs-meta { color: #476274; font-size: 12px; margin: 0 0 4px; font-variant-numeric: tabular-nums; }
+.qs-bukti { margin: 4px 0 0; padding-left: 16px; color: #5b7484; font-size: 12px; }
+.qs-bukti li { margin: 2px 0; overflow-wrap: anywhere; }
+.qs-actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; padding-top: 8px; }
+.qs-pilih { padding: 4px 9px; font-size: 11.5px; border-radius: 4px; color: #17476e; border-color: #a9cbe8; }
+.qs-pilih:hover { background: #dbeaf7; }
+.qs-code { padding: 3px 7px; font-size: 11px; border-radius: 4px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.qs-more { color: #5b7484; font-size: 11.5px; }
+.qs-panel button:focus-visible { outline: 2px solid #2b7cbc; outline-offset: 1px; }
+.boq-tbtn .qs-badge { margin-left: 4px; }
+
+@media (max-width: 1150px) {
+  .qs-list { max-height: 52vh; }
+  .qs-code { max-width: 140px; }
+}

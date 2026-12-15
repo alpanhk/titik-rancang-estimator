@@ -1,0 +1,9 @@
+﻿Kasus,Format,Keluar,Halaman,DRAF teks terbaca,Nilai rupiah terbaca,SHA input sama
+Galian,pdf,0,6,True,True,True
+Galian,ahsp,0,1,False,True,True
+NSMTS,pdf,0,5,True,True,True
+NSMTS,ahsp,1,0,-,-,True
+Alur,pdf,0,8,True,True,True
+Alur,ahsp,0,1,False,True,True
+TPS,pdf,0,17,True,True,True
+TPS,ahsp,0,1,False,True,True

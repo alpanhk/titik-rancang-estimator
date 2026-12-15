@@ -1,0 +1,17 @@
+{
+  "proyek": "TR-UJI-01",
+  "revisi": 1,
+  "status": "Draf",
+  "profil": "Penawaran tanpa harga",
+  "waktu": "2026-12-12T22:16:33.0934897Z",
+  "berkas": [
+    {
+      "berkas": "BOQ.pdf",
+      "sha256": "85295A69A8861F561AEC9B61E2CF3079047894F1C630BB2758A52F02BC150BA3"
+    },
+    {
+      "berkas": "BOQ.xlsx",
+      "sha256": "975C07A77C84CCB936DF87BC0E226487063300B901951DE748DBE842C6BFED35"
+    }
+  ]
+}

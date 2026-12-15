@@ -1,0 +1,184 @@
+/* RabDetail R13 — panel bawah kiri + grafik. Semua kelas berprefiks rabd-;
+   padat untuk 1366x768 / 1280x720, gulir hanya di dalam panel. */
+.rabd {
+  display: grid;
+  grid-template-columns: minmax(0, 1.62fr) minmax(228px, 1fr);
+  height: 100%;
+  min-height: 172px;
+  max-height: 100%;
+  background: #fff;
+  border: 1px solid #cfdbe3;
+  border-radius: 6px;
+  overflow: hidden;
+  color: #20384a;
+  font-size: 12px;
+  min-width: 0;
+}
+.rabd:focus-visible, .rabd button:focus-visible, .rabd input:focus-visible, .rabd [tabindex]:focus-visible {
+  outline: 2px solid #2b7cbc; outline-offset: 1px;
+}
+
+.rabd-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.rabd-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+  padding: 6px 10px 4px; flex: none; min-width: 0;
+}
+.rabd-titles { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.rabd-title {
+  font-size: 12.5px; line-height: 1.25; color: #17476e;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rabd-sub { font-size: 11px; color: #5b7484; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rabd-chips { display: inline-flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; flex: none; max-width: 46%; }
+.rabd-chip {
+  background: #e8f0f5; border: 1px solid #cfdbe3; color: #33566e; border-radius: 20px;
+  padding: 1px 7px; font-size: 10.5px; font-weight: 600; white-space: nowrap;
+}
+.rabd-chip-warn { background: #fff5e7; border-color: #e6c89a; color: #7a4510; }
+
+.rabd-tabs { display: flex; gap: 2px; padding: 0 8px; border-bottom: 1px solid #e2eaef; flex: none; }
+.rabd-tab {
+  border: none; background: transparent; color: #5b7484; font-size: 11.5px; font-weight: 600;
+  padding: 5px 9px 4px; border-bottom: 2px solid transparent; cursor: pointer; border-radius: 4px 4px 0 0;
+}
+.rabd-tab:hover { background: #eef4f8; color: #20384a; }
+.rabd-tab-on { color: #17476e; border-bottom-color: #2b7cbc; background: #eaf3fb; }
+
+.rabd-msg {
+  margin: 5px 10px 0; padding: 4px 8px; font-size: 11.5px; color: #7a1f1f;
+  background: #fef3f2; border: 1px solid #f0c9c4; border-radius: 5px; flex: none;
+}
+.rabd-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 7px 10px 8px; scrollbar-gutter: stable; }
+.rabd-banner {
+  margin: 0 0 7px; padding: 5px 8px; font-size: 11.5px; line-height: 1.35; color: #7a4510;
+  background: #fff8ec; border: 1px solid #eed9ae; border-radius: 5px;
+}
+.rabd-note { margin: 6px 0 0; font-size: 11px; line-height: 1.4; color: #5b7484; overflow-wrap: anywhere; }
+.rabd-empty { margin: 4px 0; font-size: 12px; color: #5b7484; line-height: 1.45; }
+.rabd-h {
+  margin: 9px 0 4px; padding-top: 7px; border-top: 1px solid #e6edf1;
+  font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: #33566e;
+}
+.rabd-h:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+
+.rabd-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 8px; }
+.rabd-field { display: flex; flex-direction: column; gap: 2px; font-size: 10.5px; font-weight: 600; color: #33566e; min-width: 0; }
+.rabd-field-wide { grid-column: 1 / -1; }
+.rabd-field input {
+  width: 100%; min-width: 0; box-sizing: border-box; font: inherit; font-size: 12px; font-weight: 400;
+  padding: 4px 6px; border: 1px solid #c9d6df; border-radius: 4px; background: #fff; color: #20384a;
+}
+.rabd-field input:disabled { background: #eef3f6; color: #748795; }
+.rabd-field small { font-size: 10.5px; font-weight: 400; color: #748795; line-height: 1.3; }
+
+.rabd-pricebox { margin-top: 8px; padding: 7px 8px; border: 1px solid #e2eaef; border-radius: 5px; background: #f7fafc; }
+.rabd-inlineactions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.rabd-btn { padding: 4px 8px; font-size: 11.5px; border-radius: 4px; }
+.rabd-btn:disabled { opacity: .55; }
+
+.rabd-facts { margin-top: 6px; }
+.rabd-fact {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+  padding: 3px 0; border-bottom: 1px solid #e9eff3; font-size: 12px; min-width: 0;
+}
+.rabd-fact > span { color: #5b7484; overflow-wrap: anywhere; }
+.rabd-fact > b { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.rabd-fact-on { background: #eaf3fb; box-shadow: inset 3px 0 0 #2b7cbc; padding-left: 6px; }
+.rabd-fact-total { background: #eaf3fb; box-shadow: inset 3px 0 0 #2b7cbc; padding-left: 6px; font-weight: 650; }
+.rabd-formula {
+  margin: 0 0 7px; padding: 6px 8px; background: #eef3f6; border: 1px solid #d3e0e8; border-radius: 5px;
+  font-size: 12px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.rabd-formula small { display: block; font-size: 10.5px; color: #748795; margin-top: 1px; }
+
+.rabd-drow {
+  display: grid; grid-template-columns: minmax(92px, 1fr) minmax(104px, 1.25fr) minmax(84px, .8fr) auto;
+  gap: 5px; align-items: end; padding: 4px 2px; border-bottom: 1px solid #e9eff3; min-width: 0;
+}
+.rabd-drow-on { background: #eaf3fb; box-shadow: inset 3px 0 0 #2b7cbc; }
+.rabd-del { padding: 4px 6px; white-space: nowrap; }
+
+.rabd-reading { padding: 3px 0; border-bottom: 1px solid #e9eff3; }
+.rabd-reading small { display: block; font-size: 10.5px; color: #748795; line-height: 1.35; overflow-wrap: anywhere; }
+
+.rabd-actions {
+  display: flex; gap: 6px; flex-wrap: wrap; align-items: center; flex: none;
+  border-top: 1px solid #e2eaef; padding: 6px 8px; background: #f7fafc;
+}
+
+/* Grafik */
+.rabd-chart {
+  display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  border-left: 1px solid #cfdbe3; padding: 6px 10px 7px; background: #fbfcfd;
+}
+.rabd-chart-head { display: flex; align-items: baseline; gap: 6px; flex: none; min-width: 0; }
+.rabd-chart-head strong { font-size: 12px; color: #17476e; white-space: nowrap; }
+.rabd-chart-sub { font-size: 10.5px; color: #748795; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rabd-chart-ctx {
+  margin: 1px 0 4px; font-size: 10.5px; color: #5b7484; flex: none;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rabd-chart-empty { margin: auto 0; font-size: 11.5px; color: #748795; line-height: 1.4; text-align: center; padding: 8px 4px; }
+.rabd-bars {
+  flex: 1; min-height: 76px; display: flex; align-items: stretch; gap: 2px;
+  border-bottom: 1px solid #c9d3dc; padding-top: 2px;
+}
+.rabd-barwrap { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.rabd-barval {
+  height: 13px; font-size: 10px; color: #33566e; text-align: center; font-variant-numeric: tabular-nums;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none;
+}
+.rabd-barbtn {
+  flex: 1; min-height: 0; border: none; background: transparent; padding: 0; cursor: pointer;
+  display: flex; align-items: flex-end; justify-content: center; border-radius: 4px 4px 0 0;
+}
+.rabd-barbtn:hover .rabd-bar { background: #6fa08f; }
+.rabd-bar {
+  display: block; width: min(26px, 78%); min-height: 0;
+  background: #9db8ad; border-radius: 3px 3px 0 0;
+}
+.rabd-barbtn-on .rabd-bar { background: #1f7a6d; }
+.rabd-barbtn-on:hover .rabd-bar { background: #1f7a6d; }
+.rabd-barwrap:has(.rabd-barbtn-on) .rabd-barcode { font-weight: 700; color: #17476e; }
+.rabd-barwrap:has(.rabd-barbtn-on) .rabd-barval { font-weight: 700; color: #17476e; }
+.rabd-bar-zero { height: 2px !important; background: #b9c4cc; border-radius: 1px; }
+.rabd-bar-null { height: 2px !important; background: transparent; border-top: 2px dashed #b9c4cc; border-radius: 0; }
+.rabd-barcode {
+  flex: none; height: 14px; font-size: 10px; color: #5b7484; text-align: center;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums;
+  padding-top: 2px;
+}
+.rabd-chart-note {
+  margin: 5px 0 0; font-size: 11px; line-height: 1.4; color: #5b7484; flex: none;
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.rabd-chart-note b { color: #33566e; }
+
+/* Tinggi jendela kecil (1280x720 dkk): padatkan tanpa menghilangkan teks. */
+@media (max-height: 760px) {
+  .rabd { min-height: 158px; }
+  .rabd-head { padding-top: 4px; }
+  .rabd-scroll { padding-top: 5px; padding-bottom: 6px; }
+  .rabd-chart { padding-top: 4px; }
+  .rabd-bars { min-height: 58px; }
+  .rabd-fact { padding-top: 2px; padding-bottom: 2px; }
+  .rabd-drow { padding-top: 3px; padding-bottom: 3px; }
+  .rabd-chart-sub { display: none; }
+}
+@media (max-height: 640px) {
+  .rabd { min-height: 140px; }
+  .rabd-chart-ctx { display: none; }
+  .rabd-sub { display: none; }
+}
+
+/* Lebar sempit: grafik turun di bawah tab, tetap satu panel (bukan halaman baru). */
+@media (max-width: 1150px) {
+  .rabd { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+  .rabd-chart { border-left: 0; border-top: 1px solid #cfdbe3; max-height: 138px; }
+  .rabd-bars { min-height: 56px; flex: none; height: 72px; }
+}
+@media (max-width: 640px) {
+  .rabd-drow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .rabd-fields { grid-template-columns: minmax(0, 1fr); }
+  .rabd-field-wide { grid-column: auto; }
+}

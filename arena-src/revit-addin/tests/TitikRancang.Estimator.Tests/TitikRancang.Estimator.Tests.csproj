@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\TitikRancang.Estimator\Core\Models.cs" Link="Models.cs" />
+    <Compile Include="..\..\src\TitikRancang.Estimator\Data\SqliteProjectStore.cs" Link="Store.cs" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
+    <!-- Logika kuantitas murni ditautkan agar pengujian berjalan tanpa memasang Revit. -->
+    <Compile Include="..\..\src\TitikRancang.Estimator\Core\QuantityMath.cs" Link="QuantityMath.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="ClosedXML" Version="0.105.0" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
+    <PackageReference Include="PDFsharp" Version="6.2.4" />
+    <EmbeddedResource Include="..\..\src\TitikRancang.Estimator\Resources\dm-sans.ttf" LogicalName="TitikRancang.Font.ttf" />
+    <Compile Include="..\..\src\TitikRancang.Estimator\Export\LinkedChart.cs" Link="LinkedChart.cs" />
+    <Compile Include="..\..\src\TitikRancang.Estimator\Export\ExportService.cs" Link="ExportService.cs" />
+  </ItemGroup>
+</Project>

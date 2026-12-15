@@ -1,0 +1,99 @@
+.rv-tabs,.rv-tools,.rv-filter{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rv-tabs{border-bottom:1px solid #cddce2;margin:4px 0 10px}
+.rv-tabs button,.rv-sheet table button{background:none;border:0;color:#245067;cursor:pointer;font:inherit;text-align:left}
+.rv-tabs button{padding:10px 12px;border-bottom:3px solid transparent;font-weight:650}
+.rv-tabs button[aria-pressed=true]{color:#096354;border-color:#097668;background:#eff9f6}
+.rv-tabs button:hover,.rv-sheet table button:hover{background:#e1f0ed;color:#064d43}
+.rv-sheet{min-width:0;max-width:100%;font-size:13px}
+.rv-filter{align-items:flex-end;background:#f5f8fa;padding:10px;border-radius:8px}
+.rv-filter label{flex:1 1 115px;min-width:0;display:grid;gap:4px;font-size:12px;font-weight:600}
+.rv-filter input,.rv-filter select{font:inherit;padding:7px;min-width:0;width:100%;background:white;color:#173553;border-radius:5px;border:1px solid #bdced8}
+.rv-tools{margin:10px 0;gap:14px;font-size:12px}
+.rv-tools span{color:#48617a;margin-right:auto}
+.rv-tools label{display:flex;gap:5px;align-items:center}
+.rv-tools input{accent-color:#097668}
+.rv-scroll{overflow:auto;max-height:58vh;border:1px solid #c7d5df;border-radius:6px;max-width:100%}
+.rv-sheet .rv-scroll table{width:100%;border-collapse:separate;border-spacing:0;font-size:12px;table-layout:auto;text-align:left}
+.rv-scroll th,.rv-scroll td{padding:8px 9px;border:0;border-right:1px solid #e2eaf0;border-bottom:1px solid #e2eaf0;white-space:normal;overflow-wrap:anywhere;min-width:80px;vertical-align:middle;color:#1c3547}
+.rv-scroll th{white-space:nowrap;background:#eaf0f5;position:sticky;top:0;z-index:1}
+.rv-scroll td:nth-child(3){min-width:145px}
+.rv-scroll th button,.rv-scroll td button{padding:3px;font-weight:600}
+.rv-scroll tbody tr{cursor:pointer}
+.rv-scroll tbody tr:nth-child(even){background:#f7fafc}
+.rv-scroll tbody tr:hover,.rv-scroll tbody tr.rv-on{background:#eaf7f4}
+.rv-scroll td.rv-num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rv-scroll tfoot td{position:sticky;bottom:0;background:#ddf3ed;color:#064f46;font-weight:700}
+.rv-detail{padding:6px 8px;cursor:auto;background:white}
+.rv-lines{max-height:190px;overflow:auto;margin:8px 0}
+.rv-lines>div{display:grid;grid-template-columns:auto 1fr 1fr 1fr 2fr;gap:10px;padding:6px;border-top:1px solid #e1e9ef}
+.rv-lines>div.rv-picked{background:#e8f5ee}
+.rv-pick{display:inline-flex;align-items:center}
+.rv-pick input{accent-color:#097668;width:15px;height:15px}
+.rv-kolom{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 8px;font-size:12px;color:#435e73}
+.rv-kolom label{display:inline-flex;gap:4px;align-items:center}
+.rv-kolom input{accent-color:#097668}
+.rv-picked-tag{background:#e8f5ee;color:#175843;border-radius:10px;padding:2px 8px;font-size:11.5px;font-weight:700;margin-right:0}
+.rv-explain{color:#435e73;font-size:12px;margin:6px 0}
+.rv-sheet .rv-detail .sbtn{border:1px solid #92b4af;background:#eff9f6;padding:6px 10px}
+.rv-detail button:disabled{opacity:.6}
+
+.rv-tools select{border:1px solid #b8cbd1;padding:5px 8px;border-radius:5px;color:#18405a;background:white}
+.rv-scroll th:first-child,.rv-scroll td:first-child{min-width:116px}
+.rv-scroll td,.rv-scroll th{word-break:normal;overflow-wrap:normal}
+.rv-scroll td{overflow-wrap:break-word}
+.rv-evidence{background:#f2f6fa;color:#335069;padding:10px 12px;line-height:1.55;border-radius:6px;font-size:12px}
+.rv-evidence strong{display:block;color:#894110}
+.quick-card:focus{outline:2px solid #0d7565;outline-offset:1px}
+
+.rv-audit,.rv-flag{background:#fff5e0;color:#764611;border-radius:5px;display:block;font-size:12px;padding:7px 10px;margin:5px 0 9px}
+.rv-flag{padding:2px 4px;font-size:11px;margin:4px 0 0}
+
+/* Panel Kuantitas Model (R11): padat, garis tipis, abu-biru terang, fokus biru. */
+.rv-sheet :focus-visible{outline:2px solid #1d6fd1;outline-offset:1px}
+.rv-model{margin:10px 0;border:1px solid #c7d5df;border-radius:6px;background:#eef3f7}
+.rv-model-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid #d6e2ea}
+.rv-model-head h3{margin:0;font-size:13px;color:#173553}
+.rv-model-head span{color:#48617a;font-size:11.5px;margin-right:auto}
+.rv-model-head .sbtn,.rv-mpanel-head .sbtn{border:1px solid #9db8c9;background:#fff;color:#17557f;padding:3px 8px;font-size:11.5px}
+.rv-model-head .sbtn:hover,.rv-mpanel-head .sbtn:hover{background:#e3eff8}
+.rv-model-src{margin:0;padding:6px 10px;font-size:11.5px;color:#335069;border-bottom:1px solid #d6e2ea;overflow-wrap:anywhere}
+.rv-model-grid{display:grid;grid-template-columns:250px minmax(250px,1fr) minmax(300px,1.15fr);gap:8px;padding:8px;align-items:start}
+.rv-mpanel{min-width:0;border:1px solid #c7d5df;border-radius:6px;background:#f7fafc;overflow:hidden}
+.rv-mpanel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;background:#e6eef4;border-bottom:1px solid #c7d5df}
+.rv-mpanel-head h4{margin:0;font-size:12px;color:#173553}
+.rv-mpanel .qnote{margin:8px;font-size:11.5px;color:#48617a}
+@media (max-width:1150px){.rv-model-grid{grid-template-columns:1fr 1fr}}
+@media (max-width:720px){.rv-model-grid{grid-template-columns:1fr}}
+
+/* Pohon struktur model */
+.rv-tree{max-height:380px;overflow:auto;padding:6px 8px 8px;font-size:12px}
+.rv-tree-meta{margin:0 0 6px;color:#48617a;font-size:11px}
+.rv-tree ul{list-style:none;margin:0;padding-left:13px;border-left:1px solid #d3e0e8}
+.rv-tree>ul{padding-left:0;border-left:0}
+.rv-tree li{margin:1px 0}
+.rv-tree-node{display:flex;align-items:center;gap:2px;min-width:0}
+.rv-tree-toggle{flex:0 0 auto;width:20px;padding:2px 0;color:#17557f;background:none;border:0;cursor:pointer;font:inherit}
+.rv-tree-name{flex:1 1 auto;min-width:0;text-align:left;background:none;border:0;color:#173553;cursor:pointer;font:inherit;font-weight:600;padding:3px 4px;border-radius:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rv-tree-name:hover{background:#e3eff8}
+.rv-tree-static{cursor:default;font-weight:600}
+.rv-tree-d1 .rv-tree-name{font-weight:550}
+.rv-tree-d2 .rv-tree-name{font-weight:400;color:#335069}
+.rv-tree-count{flex:0 0 auto;color:#6b8398;font-size:10.5px;white-space:nowrap}
+.rv-tree-elem{display:block;width:100%;text-align:left;background:none;border:0;color:#17557f;cursor:pointer;font:inherit;font-size:11.5px;padding:3px 6px;border-radius:4px}
+.rv-tree-elem:hover{background:#e3eff8}
+.rv-tree-elem.on{background:#cfe5f8;color:#0b3d66;font-weight:700}
+
+/* Properti & kuantitas elemen terpilih */
+.rv-props{padding:8px;font-size:12px;color:#1c3547}
+.rv-props-head{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+.rv-props-head strong{font-size:13px}
+.rv-status{background:#e3eff8;color:#17557f;border:1px solid #b9d2e4;border-radius:10px;padding:2px 8px;font-size:11px;font-weight:600}
+.rv-dl{display:grid;grid-template-columns:118px minmax(0,1fr);gap:3px 8px;margin:0 0 8px}
+.rv-dl dt{color:#48617a;font-weight:600}
+.rv-dl dd{margin:0;overflow-wrap:anywhere}
+.rv-props h4{margin:8px 0 4px;font-size:12px;color:#173553}
+.rv-props-note{margin:0 0 6px;color:#48617a;font-size:11.5px}
+.rv-props-scroll{max-height:210px;margin-bottom:8px}
+.rv-props .sbtn.orange{margin-top:2px}
+.rv-lines>div{cursor:pointer}
+.rv-lines>div.rv-elem-on{background:#dbeafe;box-shadow:inset 2px 0 0 #1d6fd1}

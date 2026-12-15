@@ -1,0 +1,64 @@
+# Workflow CI minimal untuk runner lokal qa-r10 (dipakai bila repo dipindah kelak).
+# Tanpa langkah unggah artefak: workflow hanya menjalankan tes dan gagal bila FAIL.
+# Suite ExcelPrivate TIDAK dijalankan di sini (data privat tidak pernah masuk CI);
+# suite biner/SDK berat (Tauri/Revit) berjalan sebagai langkah terpisah yang
+# melaporkan SKIP jujur bila prasyarat tidak ada, bukan hijau palsu.
+name: qa-r10
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  qa-core:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target-qa
+      CARGO_BUILD_JOBS: "2"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unit + Gates (tanpa kompilasi)
+        shell: pwsh
+        run: ./qa-r10/Invoke-R10QA.ps1 -Suite Unit,Gates
+
+      - name: Rust core/sintetis (--locked, offline bila cache tersedia)
+        shell: pwsh
+        run: ./qa-r10/Invoke-R10QA.ps1 -Suite RustCore
+
+      - name: Node
+        shell: pwsh
+        run: ./qa-r10/Invoke-R10QA.ps1 -Suite Node
+
+      - name: Web build ke folder output
+        shell: pwsh
+        run: ./qa-r10/Invoke-R10QA.ps1 -Suite Web
+
+  qa-tauri:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target-qa
+      CARGO_BUILD_JOBS: "2"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tauri (SKIP jujur bila SDK tidak tersedia)
+        shell: pwsh
+        run: ./qa-r10/Invoke-R10QA.ps1 -Suite Tauri
+
+  qa-revit:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Revit (SKIP jujur bila .NET/API Revit tidak tersedia)
+        shell: pwsh
+        run: ./qa-r10/Invoke-R10QA.ps1 -Suite Revit

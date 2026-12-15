@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "model_id": "eb4c7d40-548d-4e30-b2bb-fc18884c2fa6",
+  "title": "Simulasi 28 m2",
+  "path": "",
+  "scope": "Pilihan tetap · 1 elemen",
+  "modified": true,
+  "stale": false,
+  "timestamp": "2026-12-13T05:30:00+07:00",
+  "warnings": [],
+  "rows": [
+    {
+      "key": "eb4c7d40-548d-4e30-b2bb-fc18884c2fa6/host/eb4c7d40-548d-4e30-b2bb-fc18884c2fa6/40c3cc0f-8328-4bdb-b524-e002c93aa791-000255e4/area/",
+      "uid": "40c3cc0f-8328-4bdb-b524-e002c93aa791-000255e4",
+      "link": "",
+      "category": "Dinding",
+      "family": "Basic Wall",
+      "type_name": "Dinding simulasi",
+      "level": "Lantai 1",
+      "material": "",
+      "method": "area",
+      "unit": "m²",
+      "quantity": 28,
+      "basis": "Simulasi · Face.Area interior bersih, 301,389492 ft² → 28 m²",
+      "stale": false
+    }
+  ]
+}

@@ -1,0 +1,130 @@
+/* R12 TataLetak: dua tab utama + ribbon kontekstual padat ala OBQ.
+   Semua pemilih dibatasi .r11-shell agar hanya berlaku pada shell R11.
+   Font tombol dinyatakan eksplisit (shorthand `font:... inherit` TIDAK sah
+   di CSS dan dulu menjatuhkan deklarasi → label mewarisi 14px & patah kata).
+   Lebar tombol bertingkat per ruang: 64px (<=1240) / 68px (1280) /
+   72px (>=1360) / 78px (>=1750); kata terpanjang ("Pemeriksaan")
+   muat sebaris pada lebar isi tiap tingkat, label wrap kata utuh. */
+.r11-shell{--r11-blue:#2456a6;--r11-blue-soft:#dbe7f7;--r11-bg:#e9edf2;--r11-line:#c3ccd7;--r11-ink:#26313d}
+.r11-shell .studio-work{background:var(--r11-bg);min-width:0}
+.r11-shell .r11-ribbonbar{background:linear-gradient(#f2f5f9,#e6ebf2);border-bottom:1px solid var(--r11-line);color:var(--r11-ink);position:sticky;top:0;z-index:20}
+.r11-shell .r11-tabs{display:flex;align-items:stretch;gap:2px;padding:3px 8px 0;min-height:29px}
+.r11-shell .r11-tab{display:inline-flex;align-items:center;gap:6px;border:1px solid transparent;border-bottom:2px solid transparent;background:transparent;color:#4a5869;font-family:'DM Sans','Segoe UI',sans-serif;font-weight:600;font-size:12.5px;line-height:1;padding:5px 10px;cursor:pointer;border-radius:6px 6px 0 0;white-space:nowrap}
+.r11-shell .r11-tab:hover{background:#dde6f0;color:var(--r11-ink)}
+.r11-shell .r11-tab.r11-on{background:#fff;border-color:var(--r11-line);border-bottom:2px solid var(--r11-blue);color:var(--r11-blue)}
+.r11-shell .r11-file{margin-left:auto;align-self:center;font-size:11px;color:#667586;max-width:32vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.r11-shell .r11-ribbon{display:flex;align-items:stretch;overflow:visible;padding:1px 3px 0}
+.r11-shell .r11-group{display:flex;flex-direction:column;justify-content:flex-end;padding:1px 2px 0;border-right:1px solid var(--r11-line);flex:none}
+.r11-shell .r11-group:last-child{border-right:0}
+.r11-shell .r11-group.r11-contextual{background:var(--r11-blue-soft)}
+.r11-shell .r11-commands{display:flex;gap:1px;align-items:stretch}
+.r11-shell .r11-cmd{position:relative;box-sizing:border-box;display:inline-flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;width:68px;min-width:68px;max-width:68px;padding:4px 2px 2px;border:1px solid transparent;border-radius:5px;background:transparent;color:var(--r11-ink);font-family:'DM Sans','Segoe UI',sans-serif;font-weight:500;font-size:10px;line-height:1.12;cursor:pointer}
+.r11-shell .r11-cmd svg{flex:none}
+.r11-shell .r11-cmd:hover:not(:disabled){background:#fff;border-color:var(--r11-line)}
+.r11-shell .r11-cmd.r11-on{background:var(--r11-blue);border-color:var(--r11-blue);color:#fff}
+.r11-shell .r11-cmd:disabled{opacity:.42;cursor:not-allowed}
+.r11-shell .r11-cmd span{display:block;text-align:center;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.12;overflow-wrap:break-word}
+.r11-shell .r11-badge{position:absolute;top:2px;right:3px;min-width:16px;padding:1px 4px;border-radius:8px;background:#b5442c;color:#fff;font-family:'DM Sans','Segoe UI',sans-serif;font-weight:700;font-size:10px;line-height:1.3;font-style:normal;text-align:center}
+.r11-shell .r11-group-label{text-align:center;font-size:8.5px;letter-spacing:.05em;color:#6a7889;padding:2px 0 3px;text-transform:uppercase;white-space:nowrap}
+.r11-shell .r11-tab:focus-visible,.r11-shell .r11-cmd:focus-visible{outline:2px solid var(--r11-blue);outline-offset:1px}
+@media (max-width:1240px){
+.r11-shell .r11-cmd{width:64px;min-width:64px;max-width:64px}
+.r11-shell .r11-group{padding:1px 2px 0}
+}
+@media (min-width:1360px){
+.r11-shell .r11-cmd{width:72px;min-width:72px;max-width:72px;font-size:11px}
+}
+@media (min-width:1750px){
+.r11-shell .r11-cmd{width:78px;min-width:78px;max-width:78px}
+}
+/* Panel WBS (BoQ): kolom pohon dilebarkan hanya pada layar lebar yang
+   punya slack (>=1551px); nama cabang boleh wrap alih-alih ellipsis.
+   Di bawah itu grid BoqRab (248px) dipertahankan — tabel tak dikorbankan. */
+@media (min-width:1551px){
+.r11-shell .boq-body{grid-template-columns:292px minmax(0,1fr) 304px}
+.r11-shell .boq.boq-noinsp .boq-body{grid-template-columns:292px minmax(0,1fr)}
+.r11-shell .boq-tname{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word}
+}
+@media (max-width:900px){
+.r11-shell .r11-tab{font-size:12px;padding:5px 8px}
+.r11-shell .r11-file{display:none}
+.r11-shell .r11-ribbon{overflow-x:auto;scrollbar-width:thin}
+.r11-shell .r11-cmd{width:56px;min-width:56px;max-width:56px;font-size:10.5px;padding:4px 2px 2px}
+.r11-shell .r11-group{padding:1px 4px 0}
+}
+/* Sidebar R11: konten bawah (Panduan, pengguna) tak boleh terpotong di
+   viewport pendek (1280x720) — gulir internal bila tetap melebihi tinggi,
+   dan ritme vertikal dipadatkan pada layar pendek. */
+.r11-shell .studio-side{overflow-y:auto;overflow-x:hidden}
+@media (min-width:821px) and (max-height:780px){
+.r11-shell .studio-brand{height:54px;padding:0 18px}
+.r11-shell .workspace-select{margin:6px 15px 14px}
+.r11-shell .workspace-select>button{padding:7px 10px}
+.r11-shell .nav-group-label{padding:0 24px;margin-bottom:6px}
+.r11-shell .studio-nav{gap:2px}
+.r11-shell .studio-nav a{height:34px}
+.r11-shell .nav-line{margin:12px 22px}
+.r11-shell .side-bottom{padding-top:10px}
+.r11-shell .help-shortcut{padding:8px 12px;margin:0 12px 8px}
+.r11-shell .side-user{padding:10px 18px}
+}
+/* Panel model panjang: daftar elemen/properti digulir di dalam panel,
+   tidak membanjiri gulir halaman (pohon & tabel sudah contained). */
+.r11-shell .rv-tree{max-height:min(54vh,520px)}
+.r11-shell .rv-props{max-height:min(62vh,640px);overflow-y:auto;overscroll-behavior:contain}
+.r11-shell .ms-daftar{max-height:168px;overflow-y:auto;overscroll-behavior:contain}
+.r11-shell .ms-pohon{max-height:min(48vh,480px);overflow-y:auto;overscroll-behavior:contain}
+@media print{
+.r11-shell .r11-ribbonbar{display:none!important}
+}
+
+/* SHELL R13: mode utama RAB menghemat ruang chrome Pages pada shell lama. */
+.r11-shell .studio-main:has(.rab13-root){padding-top:14px}
+.r11-shell .ws.rab13-utama .ws-content{margin-top:0}
+/* Nav13C: panel kiri dihapus total (DOM main.tsx); satu tab strip atas.
+   Ribbon aplikasi disembunyikan hanya saat workspace mode utama tampil
+   (perintahnya ada di ribbon workspace — tanpa toolbar/tumpukan tab ganda). */
+.r11-shell:has(.rab13-root) .r11-ribbon{display:none}
+.r11-shell .r11-topright{margin-left:auto;display:inline-flex;gap:2px;align-items:center;flex-wrap:wrap}
+.r11-shell .r11-topright .r11-tab{border-radius:6px}
+/* Shell13B: ribbon aplikasi membungkus pada <=1150px (tanpa overflow halaman
+   / tombol terpotong @1093); area kerja tidak pernah meluber horizontal. */
+@media (max-width:1150px){
+.r11-shell .r11-ribbon{flex-wrap:wrap;overflow-x:hidden}
+.r11-shell .r11-tabs{flex-wrap:wrap}
+.r11-shell .studio-main{min-width:0}
+.r11-shell .studio-work{overflow-x:clip}
+}
+/* Build13C: baris tab atas membungkus pada layar sempit agar tombol kanan atas tak terpotong. */
+@media (max-width:1500px){
+.r11-shell .r11-tabs{flex-wrap:wrap}
+.r11-shell .r11-file{min-width:0}
+}
+/* Build13E: tombol cluster kanan atas tidak menyusut (label "Simpan sebagai…" utuh, bukan ellipsis). */
+.r11-shell .r11-topright .r11-tab{flex:none}
+/* Sticky13F (F1): satu kontainer gulir mode utama. Strip tab tetap di luar area gulir
+   (flex:none pada kolom setinggi viewport), .studio-main menjadi penggulungnya —
+   ribbon workspace sticky top:0 dan footer sticky bottom bekerja di dalamnya,
+   tanpa perlu offset terhadap tinggi strip tab. --rab13-ribbon-h adalah batas atas
+   aman untuk scroll-padding/margin (bukan tinggi ribbon persis): hasil ukur harness
+   Sticky13F tertinggi 106px (970px, 3 baris), jadi 116px menutup semua lebar uji. */
+.r11-shell{--rab13-ribbon-h:116px}
+/* ShellPolish13F: offset kepala grid di dalam pane (RabGrid.css) sebesar tumpang-tindih
+   maksimum terukur kepala grid terhadap ribbon lengket pada skenario baris-akhir
+   (FinalWin13F: 21px @1366; harness ShellPolish13F per lebar, lihat laporan lot). */
+.r11-shell{--rab13-thead-pad:34px}
+@media(max-width:1000px){
+.r11-shell{--rab13-thead-pad:60px}
+}
+.r11-shell:has(.rab13-root) .studio-work{display:flex;flex-direction:column;height:100dvh;min-height:0}
+.r11-shell:has(.rab13-root) .r11-ribbonbar{flex:none}
+.r11-shell:has(.rab13-root) .studio-main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding-top:0;padding-bottom:0;scroll-padding-top:var(--rab13-ribbon-h)}
+/* HYBRID R14 (koreksi P1-1 QA adab32): blok layout-tinggi-tetap ≥1151px lot sebelumnya DICABUT —
+   ia membuat .studio-main overflow:hidden tak tergulir (Nav/Tree/Paging/Reg/Win FAIL mainMax=0),
+   mematahkan kontrak scroller R13F (Sticky13F: satu kontainer gulir .studio-main, ribbon+footer
+   sticky di dalamnya, kepala grid di dalam pane). Kini perilaku gulir+sticky persis R13F lagi;
+   splitter (RabWorkspace) dan reclaim model-hidden tetap dipertahankan. */
+@media print{
+.r11-shell:has(.rab13-root) .studio-work{height:auto}
+.r11-shell:has(.rab13-root) .studio-main{overflow:visible}
+}

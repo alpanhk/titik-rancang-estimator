@@ -1,0 +1,25 @@
+(LPG) RAB SR IIIB LAMPUNG TAHAP 1 rev3.xlsx
+SHA256 781519eaf1866b42fe6b7c66ab9d88b47e63a046a8d97b55af3039e22eb5469b
+{
+  "analyses": 0,
+  "direct": 715909146486.4778,
+  "issues": [
+    "Lengkapi nama dan alamat proyek"
+  ],
+  "items": 25785,
+  "resources": 0,
+  "total": 794579000000.0,
+  "warnings": [
+    "PEKERJAAN SMKK (RKP SELATAN baris 15, SMKK): ekspansi rincian gagal — jumlah baris terukur selisih Rp1500000.00 dari subtotal disiplin Rp1178281435.00 pada (S) II. PEK. SMKK; disiplin disimpan sebagai 1 LS harga subtotal.",
+    "PEKERJAAN BANGUNAN KANTIN (RKP SELATAN baris 25, Struktur): ekspansi rincian gagal — jumlah baris terukur selisih Rp89960156.86 dari subtotal disiplin Rp17016266089.61 pada (S) XVII.1 STR KANTIN; disiplin disimpan sebagai 1 LS harga subtotal.",
+    "LAND DEVELOPMENT KAWASAN FULL (RKP SELATAN baris 38): disimpan sebagai paket LS Rp25763716976.04 langsung dari RKP SELATAN!D38 ('(S) XIX. PEK. INFRA'!$J$22+'(S) UTILITAS MEP'!$I$10+'(S) XX. PEK. LANDSCAPE'!$J$36); formula komposit dengan 3 referensi; agregat dipertahankan tanpa pemecahan, perlu cek manual.",
+    "PEKERJAAN PENYAMBUNGAN DAYA PLN & PERIJINAN (RKP SELATAN baris 40): disimpan sebagai paket LS Rp364330000.00 langsung dari RKP SELATAN!D40 ('(S) UTILITAS MEP'!$H$18); alias (S) UTILITAS MEP!H18 bukan referensi tunggal valid: $I$824; agregat dipertahankan tanpa pemecahan, perlu cek manual.",
+    "Bobot Lampung Selatan: total bobot 80.52% tidak 100%.",
+    "LAND DEVELOPMENT KAWASAN FULL (RKP TENGAH baris 38): disimpan sebagai paket LS Rp22663092013.27 langsung dari RKP TENGAH!D38 ('(T) XIX. PEK. INFRA'!$J$22+'(T) UTILITAS MEP'!$I$10+'(T) XX. PEK. LANDSCAPE'!$I$36); formula komposit dengan 3 referensi; agregat dipertahankan tanpa pemecahan, perlu cek manual.",
+    "PEKERJAAN PENYAMBUNGAN DAYA PLN & PERIJINAN (RKP TENGAH baris 40): disimpan sebagai paket LS Rp364330000.00 langsung dari RKP TENGAH!D40 ('(T) UTILITAS MEP'!$H$18); alias (T) UTILITAS MEP!H18 bukan referensi tunggal valid: $I$841; agregat dipertahankan tanpa pemecahan, perlu cek manual.",
+    "Bobot Lampung Tengah: total bobot 80.77% tidak 100%.",
+    "7 baris terukur memakai uraian/satuan warisan atau kosong dan ditandai [PERLU VERIFIKASI] pada source.",
+    "Ditemukan 2505 sel galat (#REF!/error) pada lembar terkait; nilai terkait tidak dipakai.",
+    "Ditemukan 902 referensi eksternal/rusak pada lembar terkait; hasil hitung berkas tidak dijalankan ulang."
+  ]
+}

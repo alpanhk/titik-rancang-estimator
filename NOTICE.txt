@@ -1,0 +1,622 @@
+CATATAN CAKUPAN R11 (putaran internal; versi produk tetap 5.6.0)
+Dokumen di bawah ini adalah salinan dari paket Studio R10 (W) untuk staging R11 dan belum ditulis ulang untuk fitur UI R11.
+Exe pasangan di folder ini adalah build R11 (GUI memuat dist frontend R11 index-M_f3pBfO.js; CLI hasil build Compile R11). Daftar lisensi/SBOM mengikuti Cargo.lock yang sama.
+================================================================
+Titik Rancang Studio — NOTICE (atribusi pihak ketiga & batas distribusi)
+Versi produk: 5.6.0  |  Dokumen tahap: R9-Notice  |  Dibuat dari inventaris lockfile/cache setempat pada 2026-12-13T21:50:50.018Z
+Pembaruan atribusi 18 crate: R9-Lisensi (butir 3 & 10; hanya dari berkas lokal yang sudah ada).
+
+================================================================
+1. LISENSI PEMILIK — TIDAK DITENTUKAN
+================================================================
+Kode milik sendiri dalam paket ini (aplikasi Rust `tr_estimator` dan
+`tr_studio`, frontend Studio, serta plugin Revit) TIDAK disertai berkas
+LICENSE/NOTICE pemilik di dalam sumber yang diaudit. Satu-satunya berkas
+lisensi milik-di-luar-rantai di sumber ialah OFL.txt untuk font DM Sans
+(butir 6). Karena itu status lisensi pemilik dinyatakan TIDAK DITENTUKAN
+dalam dokumen ini: dokumen ini bukan pemberian lisensi, bukan nasihat hukum,
+dan tidak mengarang lisensi (mis. MIT/Apache) untuk kode pemilik. Pemilik
+produk wajib menetapkan lisensi/ketentuan rilisnya sendiri sebelum
+distribusi eksternal apa pun. Semua nama produk/komponen pihak ketiga di
+dokumen ini adalah milik pemiliknya masing-masing.
+
+================================================================
+2. RUANG LINGKUP PAKET TAHAP INI & PROSEDUR RILIS OFFLINE
+================================================================
+Folder tahap yang menyertai NOTICE ini hanya berisi NOTICE.txt dan
+subfolder Notices/ (SBOM.cdx.json + THIRD-PARTY-LICENSES.txt). Payload
+aplikasi (exe, dokumen) ditambahkan agen installer pada mandat lain;
+NOTICE ini tidak memuat exe, data pengguna, atau berkas runtime lain.
+
+Prosedur rilis offline (tanpa pengunggahan apa pun):
+  a. Bekukan sumber C dan catat hash manifest + kedua Cargo.lock dan
+     package-lock.json sebelum build.
+  b. Build Rust dengan `cargo build --offline --locked` (CARGO_TARGET_DIR
+     tunggal, jobs terbatas) dan frontend dari cache npm setempat;
+     jangan mengunduh paket dari jaringan pada tahap ini.
+  c. Susun staging dengan allowlist eksplisit: kedua exe berdampingan,
+     dokumen pengguna, NOTICE.txt ini dan Notices/ apa adanya.
+  d. Periksa staging: tidak ada folder/file data atau seed (*.tre3),
+     tidak ada node_modules/target/obj, tidak ada profil pengguna.
+  e. Tanda tangan digital hanya pada mandat terpisah dengan sertifikat
+     resmi milik pemilik (tidak dilakukan pada tahap ini, tanpa
+     self-sign). Verifikasi install/uninstall terisolasi, lalu umumkan
+     hash paket final.
+  f. Arsipkan NOTICE ini, Notices/, SBOM, dan manifest hash bersama
+     paket rilis; jangan unggah data/seed internal bersama paket rilis.
+
+================================================================
+3. KOMPONEN RUNTIME RUST DESKTOP (tr_estimator.exe + tr_studio.exe)
+================================================================
+Metode: `cargo metadata --offline --locked --filter-platform
+x86_64-pc-windows-msvc` untuk kedua manifest. Platform Windows dipilih
+karena produk desktop Windows; metadata tanpa filter platform gagal
+secara offline karena paket khusus platform lain (mis. Android) tidak
+ada di cache lokal. Runtime = penutupan dependensi normal dari akar
+pada platform tersebut; dependensi build/dev ditandai excluded di SBOM.
+
+Total crate ter-resolve pada platform ini: 355 unik;
+runtime: 325 (termasuk 2 crate lokal pemilik: tr_estimator 4.0.0
+dan tr_studio 5.6.0); pihak ketiga runtime: 323.
+Non-runtime (build/dev, excluded): 30 crate — lihat Lampiran C.
+
+Dependensi langsung tr_estimator (akar):
+  - png 0.18.1
+  - eframe 0.31.1
+  - egui_extras 0.31.1
+  - rfd 0.15.4
+  - serde 1.0.230
+  - serde_json 1.0.157
+  - anyhow 1.0.105
+  - chrono 0.4.46
+  - uuid 1.29.3
+  - rusqlite 0.34.0
+  - rust_xlsxwriter 0.90.2
+  - calamine 0.31.0
+  - csv 1.4.0
+  - ttf-parser 0.25.1
+  - quick-xml 0.38.4
+  - zip 2.6.1
+  - lopdf 0.38.0
+Dependensi langsung tr_studio (Tauri): tauri 2.13.1; tr_estimator 4.0.0; rfd 0.15.4; anyhow 1.0.105; serde_json 1.0.157
+  Dependensi build langsung tr_studio: tauri-build 2.8.1
+
+Catatan khusus:
+  - rusqlite memakai fitur "bundled" (C\Cargo.toml:16), sehingga amalgamasi
+    SQLite terkompilasi di dalam crate libsqlite3-sys 0.32.0; atribusi
+    mengikuti metadata crate tersebut di SBOM (ekspresi: MIT)
+    dan teksnya di THIRD-PARTY-LICENSES.txt.
+  - eframe fitur default_fonts menyertakan font bawaan egui dari crate
+    epaint_default_fonts (ekspresi metadata: (MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0). Berkas
+    font di crate itu: emoji-icon-font-mit-license.txt (1069 B); emoji-icon-font.ttf (317864 B); Hack-Regular.ttf (309408 B); Hack-Regular.txt (3734 B); NotoEmoji-Regular.ttf (418804 B); OFL.txt (4301 B); Ubuntu-Light.ttf (361676 B); UFL.txt (4673 B).
+    Teks lisensi font-font tersebut (MIT untuk emoji-icon-font dan Hack,
+    OFL untuk NotoEmoji, UFL untuk Ubuntu-Light) ikut dalam
+    THIRD-PARTY-LICENSES.txt.
+  - Runtime WebView2 dan VC++ adalah prasyarat host (lihat butir 8),
+    bukan komponen yang didistribusikan ulang oleh paket ini; crate
+    pengikatnya (mis. webview2-com) tetap tercantum sebagai runtime.
+
+Atribusi 18 crate tersebut dilengkapi pada R9-Lisensi HANYA dari berkas lokal
+yang sudah ada: teks paket seproyek/sepenulis (Tier A), teks standar kanonik
+lokal verbatim (Tier B: Apache-2.0 appendix template, MPL-2.0, BSL-1.0), dan
+untuk MIT yang tidak memiliki salinan berholder cocok di cache lokal, teks
+standar lokal dengan baris copyright diganti penanda metadata authors
+(Tier C, email dihilangkan; bukan penetapan pemegang hak secara hukum).
+Detail per komponen: Notices/THIRD-PARTY-LICENSES.txt (blok berpenanda
+R9-Lisensi) dan properti SBOM. Tidak ada pemegang hak yang dikarang dan
+tidak ada klaim tuntas secara hukum.
+
+================================================================
+4. FRONTEND (bundle web di dalam GUI Tauri)
+================================================================
+package-lock.json memuat 48 paket; yang benar-benar masuk
+bundle runtime frontend: 6:
+  - @fontsource-variable/dm-sans 5.3.1 — OFL-1.1
+  - @tauri-apps/api 2.13.0 — Apache-2.0 OR MIT
+  - lucide-react 1.91.0 — ISC
+  - react-dom 19.3.1 — MIT
+  - react 19.3.1 — MIT
+  - scheduler 0.28.0 — MIT
+React, react-dom (+scheduler) adalah pustaka UI; lucide-react adalah
+kumpulan ikon yang diimpor komponen UI; @tauri-apps/api adalah
+pengikat JavaScript ke perintah Tauri. Keempatnya (dan fontsource)
+teks lisensinya termasuk dalam THIRD-PARTY-LICENSES.txt.
+
+Tidak termasuk bundle runtime: vite dan dependensi build-nya
+(@oxc-project/types, @rolldown/pluginutils, detect-libc, fdir, lightningcss, nanoid, picocolors, picomatch, postcss, rolldown, source-map-js, tinyglobby, vite) — alat build saja, ditandai
+excluded di SBOM. Catatan ketepatan: pada package.json saat ini vite
+terdaftar di bawah "dependencies", bukan "devDependencies";
+klasifikasi dokumen ini mengikuti peran aktualnya (build), dan
+memperbaikinya adalah perubahan manifest yang di luar mandat ini.
+Sisa paket lockfile yang tidak terjangkau dari akar runtime/build (29)
+juga excluded di SBOM. Paket @fontsource-variable/dm-sans terdaftar
+sebagai dependensi runtime, namun tidak ditemukan import-nya di
+sumber frontend; berkas font yang benar-benar dipakai ialah
+public/fonts/dm.woff2 (butir 6) yang hash-nya identik dengan berkas
+dm-sans-latin-wght-normal.woff2 di dalam paket tersebut.
+
+================================================================
+5. PLUGIN REVIT (paket terpisah, opsional)
+================================================================
+Plugin TitikRancang.Revit adalah paket terpisah dari aplikasi desktop
+dan tidak dipasang oleh installer aplikasi (mandat installer).
+Tidak ditemukan pustaka NuGet aplikasi: `libraries` pada project.assets.json
+berisi 0 pustaka. Referensi RevitAPI dan RevitAPIUI memakai
+Private=false, ExternallyResolved=true — keduanya, beserta runtime
+.NET 10/WPF, disediakan host Revit 2027 di mesin pengguna dan TIDAK
+didistribusikan ulang dalam paket ini; lisensi Autodesk mengikuti
+ketentuan Autodesk yang berlaku di mesin pengguna. Kode plugin
+sendiri berstatus lisensi pemilik TIDAK DITENTUKAN (butir 1).
+Berkas TitikRancang.Revit.addin dan TR-5D-Parameters.txt yang dirujuk
+target StageRelease csproj tidak ditemukan di sumber yang diaudit —
+itu pekerjaan pendahulu mandat build plugin, bukan bagian NOTICE ini.
+
+================================================================
+6. FONT DAN ASET
+================================================================
+DM Sans (berkas C\studio\public\fonts\dm.woff2, 36932 B, 
+SHA-256 9fea608a947e67020c33cad9a6fe3d60c54119dfb8cff87768a8117a15ed7543)
+Copyright 2014 The DM Sans Project Authors (https://github.com/googlefonts/dm-fonts)
+dilisensikan di bawah SIL Open Font License 1.1 (OFL-1.1). Teks OFL
+lengkap dari berkas OFL.txt setempat disertakan dalam
+THIRD-PARTY-LICENSES.txt dan dicatat dalam SBOM (subfolder Notices)
+sebagai komponen font tersendiri. Font tidak dijual tersendiri;
+salinan yang disertakan memuat pemberitahuan hak cipta dan lisensi ini.
+
+Aset lain dalam sumber:
+  - C\studio\public\fonts\dm.woff2 (36932 B)
+  - C\studio\public\fonts\OFL.txt (4482 B)
+  - C\studio\public\images\struktur-gedung.svg (148174 B)
+  - C\studio\src-tauri\icons\icon.ico (2952 B)
+Asal-usul/lisensi icon.ico dan struktur-gedung.svg tidak tercatat di
+sumber yang diaudit (tidak ditemukan berkas atribusi untuk keduanya);
+keduanya diperlakukan sebagai aset pemilik berstatus TIDAK DITENTUKAN
+sampai pemilik mencatat asal-usulnya. Berkas src/booklet.ps1 adalah
+kode milik sendiri (ditanam via include_str! pada book.rs:119).
+
+================================================================
+7. DATA DEMO/MASTER & SEED — TIDAK BOLEH IKUT DALAM PAKET RILIS
+================================================================
+Berkas data privat berikut ada di sumber, BUKAN untuk didistribusikan:
+  - C\data\ck.tre3 (1351680 B)
+  - C\data\referensi.tre3 (1482752 B)
+  - C\studio\seed\ck.tre3 (1486848 B)
+  - C\studio\seed\referensi.tre3 (1601536 B)
+BUILD.md menyatakan arsip sumber/data internal bersifat pribadi dan
+"Jangan unggah". Metadata katalog internal menyebut sumber
+"Referensi internal". Tidak ditemukan bukti hak untuk redistribusi
+eksternal atas data contoh/master/seed tersebut; karena itu data
+tersebut dikeluarkan dari paket rilis tanpa kecuali pada tahap ini.
+
+PERINGATAN SEED: kode rilis TIDAK menanam (embed) seed melalui
+include_bytes! — hasil pindaian sumber rilis hanya menemukan
+include_str! untuk booklet.ps1 milik sendiri (butir 6). Namun aplikasi
+membaca data dari folder `data` di samping exe pada saat jalan:
+  - C\src\main.rs:91 .join("data")
+  - C\studio\src-tauri\src\catalog.rs:20 .join("data");
+Master pengguna juga dibaca/ditulis pada saat jalan di profil pengguna
+  - C\src\main.rs:84 .join("TitikRancang/Estimator")
+  - C\studio\src-tauri\src\bim.rs:9 .join("TitikRancang/Estimator/Revit"),
+  - C\studio\src-tauri\src\catalog.rs:6 .join("TitikRancang/Masters");
+Folder profil tersebut adalah data runtime pengguna dan sama sekali
+tidak boleh disalin ke staging. Bila penyalin staging keliru
+menyertakan folder data/ di samping exe, aplikasi akan membaca seed
+privat itu — periksa allowlist staging (butir 2 butir d) sebelum
+paket apa pun meninggalkan mesin build. Pemeriksaan otomatis tahap
+ini memastikan folder tahap NOTICE tidak berisi *.tre3/data/seed.
+
+================================================================
+8. PRASYARAT HOST (TIDAK DIDISTRIBUSIKAN ULANG OLEH PAKET INI)
+================================================================
+Microsoft Edge WebView2 Runtime, Microsoft Visual C++ v14 Redistributable,
+.NET 10 / Revit 2027 (khusus plugin), dan Excel desktop (khusus fitur
+booklet/PDF tertentu) adalah prasyarat mesin pengguna/target. Paket
+ini tidak mendistribusikan ulang berkas-berkas tersebut; cara
+pemeriksaan/penyediaan offline-nya adalah urusan mandat installer
+build, dan lisensinya mengikuti ketentuan Microsoft/Autodesk pada
+sumber resminya masing-masing.
+
+================================================================
+9. SBOM
+================================================================
+Berkas Notices/SBOM.cdx.json berformat CycloneDX 1.5 (JSON) berisi
+408 komponen: 355 crate Rust (kedua Cargo.lock,
+platform Windows-MSVC terfilter), 48 paket npm dari package-lock.json,
+1 berkas font DM Sans, dan referensi host RevitAPI/RevitAPIUI.
+scope "required" = runtime yang ikut dalam produk; "excluded" =
+build/dev/host-provided (dicatat untuk jejak audit, bukan beban
+lisensi runtime). Graf dependencies memuat tepi ter-resolve dari
+kedua lockfile. Hash SHA-256 crate diambil dari checksum Cargo.lock.
+Ekspresi lisensi yang merupakan ekspresi SPDX bersih ditulis sebagai
+expression; bentuk lama (mis. "MIT/Apache-2.0") atau token tak dikenal
+ditulis apa adanya sebagai nama lisensi agar tidak diubah maknanya.
+
+================================================================
+10. KETIDAKPASTIAN & BATAS (RINGKASAN)
+================================================================
+  1. Lisensi pemilik TIDAK DITENTUKAN untuk semua kode sendiri (butir 1).
+  2. Atribusi R9-Lisensi (18 crate): status per komponen —
+     - alloc-stdlib 0.3.0 [A] alloc-no-stdlib-3.0.0/LICENSE
+     - atoi_simd 0.16.1 [A/B] debug_unsafe-0.1.4/LICENSE-MIT + ahash-0.8.17/LICENSE-APACHE
+     - clipboard-win 5.5.0 [B] ryu-1.0.23/LICENSE-BOOST
+     - ecolor 0.31.1 [C/B] debug_unsafe-0.1.4/LICENSE-MIT + ahash-0.8.17/LICENSE-APACHE
+     - eframe 0.31.1 [C/B] debug_unsafe-0.1.4/LICENSE-MIT + ahash-0.8.17/LICENSE-APACHE
+     - egui_extras 0.31.1 [C/B] debug_unsafe-0.1.4/LICENSE-MIT + ahash-0.8.17/LICENSE-APACHE
+     - egui_glow 0.31.1 [C/B] debug_unsafe-0.1.4/LICENSE-MIT + ahash-0.8.17/LICENSE-APACHE
+     - egui-winit 0.31.1 [C/B] debug_unsafe-0.1.4/LICENSE-MIT + ahash-0.8.17/LICENSE-APACHE
+     - egui 0.31.1 [C/B] debug_unsafe-0.1.4/LICENSE-MIT + ahash-0.8.17/LICENSE-APACHE
+     - emath 0.31.1 [C/B] debug_unsafe-0.1.4/LICENSE-MIT + ahash-0.8.17/LICENSE-APACHE
+     - enum-map-derive 0.17.0 [C/B] debug_unsafe-0.1.4/LICENSE-MIT + ahash-0.8.17/LICENSE-APACHE
+     - enum-map 2.7.3 [C/B] debug_unsafe-0.1.4/LICENSE-MIT + ahash-0.8.17/LICENSE-APACHE
+     - epaint 0.31.1 [C/B] debug_unsafe-0.1.4/LICENSE-MIT + ahash-0.8.17/LICENSE-APACHE
+     - profiling 1.0.18 [C/B] debug_unsafe-0.1.4/LICENSE-MIT + ahash-0.8.17/LICENSE-APACHE
+     - selectors 0.41.0 [B] cssparser-0.38.0/LICENSE
+     - webview2-com-macros 0.8.1 [C] debug_unsafe-0.1.4/LICENSE-MIT
+     - webview2-com-sys 0.39.1 [C] debug_unsafe-0.1.4/LICENSE-MIT
+     - webview2-com 0.39.1 [C] debug_unsafe-0.1.4/LICENSE-MIT
+     Sisa batas: teks MIT Tier C bertemplat metadata (bukan berkas asli paket);
+     penetapan pemegang hak hukum di luar bukti lokal ini tidak ditegaskan.
+  3. SBOM platform Windows-MSVC: crate khusus platform lain tidak masuk
+     karena produk ini hanya menargetkan Windows desktop.
+  4. Asal-usul icon.ico dan struktur-gedung.svg tidak tercatat.
+  5. @fontsource-variable/dm-sans terdaftar runtime tetapi tak ditemukan
+     import-nya; font dipakai dari public/fonts (hash identik, butir 6).
+  6. vite terdaftar di "dependencies" pada package.json; diklasifikasi
+     build oleh dokumen ini berdasarkan peran aktualnya.
+  7. Hak redistribusi data demo/master/seed tidak terbukti — dikeluarkan.
+  8. Teks lisensi diambil dari cache/lockfile setempat pada waktu
+     inventaris; perubahan lisensi hulu setelah cache ini tidak tercakup.
+  9. SBOM divalidasi struktur/konsistensinya dengan pemeriksa lokal
+     mandat ini; validator skema CycloneDX resmi tidak tersedia offline.
+ 10. Dokumen ini bukan nasihat hukum dan bukan penilaian kepatuhan;
+     ini catatan teknis atribusi dari bukti setempat untuk rilis offline.
+
+================================================================
+LAMPIRAN A — DAFTAR RUNTIME RUST PIHAK KETIGA (dan 2 crate lokal)
+================================================================
+Format: nama versi — ekspresi lisensi metadata. Teks lengkap: Notices/THIRD-PARTY-LICENSES.txt; detail mesin: Notices/SBOM.cdx.json.
+  - ab_glyph_rasterizer 0.1.10 — Apache-2.0
+  - ab_glyph 0.2.33 — Apache-2.0
+  - adler2 2.0.1 — 0BSD OR MIT OR Apache-2.0
+  - aes 0.8.4 — MIT OR Apache-2.0
+  - ahash 0.8.17 — MIT OR Apache-2.0
+  - aho-corasick 1.1.5 — Unlicense OR MIT (juga jalur build)
+  - alloc-no-stdlib 3.0.0 — BSD-3-Clause (juga jalur build)
+  - alloc-stdlib 0.3.0 — BSD-3-Clause (juga jalur build)
+  - anyhow 1.0.105 — MIT OR Apache-2.0 (juga jalur build)
+  - arboard 3.7.0 — MIT OR Apache-2.0
+  - atoi_simd 0.16.1 — MIT OR Apache-2.0
+  - base64 0.23.1 — MIT OR Apache-2.0 (juga jalur build)
+  - bit-set 0.11.1 — Apache-2.0 OR MIT (juga jalur build)
+  - bit-vec 0.10.2 — Apache-2.0 OR MIT (juga jalur build)
+  - bitflags 2.13.2 — MIT OR Apache-2.0 (juga jalur build)
+  - block-buffer 0.10.4 — MIT OR Apache-2.0
+  - block-buffer 0.12.2 — MIT OR Apache-2.0
+  - block-padding 0.3.3 — MIT OR Apache-2.0
+  - brotli-decompressor 6.4.2 — BSD-3-Clause/MIT (juga jalur build)
+  - brotli 9.1.5 — BSD-3-Clause AND MIT (juga jalur build)
+  - bumpalo 3.20.4 — MIT OR Apache-2.0
+  - bytecount 0.6.9 — Apache-2.0/MIT
+  - bytemuck_derive 1.12.1 — Zlib OR Apache-2.0 OR MIT
+  - bytemuck 1.25.2 — Zlib OR Apache-2.0 OR MIT
+  - byteorder-lite 0.1.0 — Unlicense OR MIT
+  - byteorder 1.5.1 — Unlicense OR MIT
+  - bytes 1.12.2 — MIT (juga jalur build)
+  - calamine 0.31.0 — MIT
+  - camino 1.2.6 — MIT OR Apache-2.0 (juga jalur build)
+  - cargo_metadata 0.23.1 — MIT (juga jalur build)
+  - cargo-platform 0.3.3 — MIT OR Apache-2.0 (juga jalur build)
+  - cbc 0.1.2 — MIT OR Apache-2.0
+  - cfb 0.14.0 — MIT (juga jalur build)
+  - cfg-if 1.0.5 — MIT OR Apache-2.0 (juga jalur build)
+  - chrono 0.4.46 — MIT OR Apache-2.0
+  - cipher 0.4.4 — MIT OR Apache-2.0
+  - clipboard-win 5.5.0 — BSL-1.0
+  - codepage 0.1.3 — Apache-2.0 OR MIT
+  - const-oid 0.10.3 — Apache-2.0 OR MIT
+  - cookie 0.18.4 — MIT OR Apache-2.0
+  - core_detect 1.0.0 — MIT/Apache-2.0
+  - cpufeatures 0.2.17 — MIT OR Apache-2.0
+  - cpufeatures 0.3.2 — MIT OR Apache-2.0
+  - crc32fast 1.5.6 — MIT OR Apache-2.0
+  - crossbeam-channel 0.5.17 — MIT OR Apache-2.0
+  - crossbeam-utils 0.8.23 — MIT OR Apache-2.0
+  - crypto-common 0.1.7 — MIT OR Apache-2.0
+  - crypto-common 0.2.2 — MIT OR Apache-2.0
+  - cssparser-macros 0.7.1 — MPL-2.0 (juga jalur build)
+  - cssparser 0.38.0 — MPL-2.0 (juga jalur build)
+  - csv-core 0.1.13 — Unlicense/MIT
+  - csv 1.4.0 — Unlicense/MIT
+  - ctor 1.0.14 — Apache-2.0 OR MIT (juga jalur build)
+  - cursor-icon 1.2.0 — MIT OR Apache-2.0 OR Zlib
+  - darling_core 0.24.1 — MIT (juga jalur build)
+  - darling_macro 0.24.1 — MIT (juga jalur build)
+  - darling 0.24.1 — MIT (juga jalur build)
+  - debug_unsafe 0.1.4 — MIT OR Apache-2.0
+  - deranged 0.5.9 — MIT OR Apache-2.0 (juga jalur build)
+  - derive_more-impl 2.1.1 — MIT (juga jalur build)
+  - derive_more 2.1.1 — MIT (juga jalur build)
+  - digest 0.10.7 — MIT OR Apache-2.0
+  - digest 0.11.3 — MIT OR Apache-2.0
+  - dirs-sys 0.5.0 — MIT OR Apache-2.0 (juga jalur build)
+  - dirs 7.0.0 — MIT OR Apache-2.0 (juga jalur build)
+  - displaydoc 0.2.7 — MIT OR Apache-2.0 (juga jalur build)
+  - document-features 0.2.12 — MIT OR Apache-2.0
+  - dom_query 0.30.0 — MIT (juga jalur build)
+  - dpi 0.1.2 — Apache-2.0 AND MIT
+  - dtoa-short 0.3.5 — MPL-2.0 (juga jalur build)
+  - dtoa 1.0.11 — MIT OR Apache-2.0 (juga jalur build)
+  - dunce 1.0.5 — CC0-1.0 OR MIT-0 OR Apache-2.0 (juga jalur build)
+  - dyn-clone 1.0.20 — MIT OR Apache-2.0 (juga jalur build)
+  - ecb 0.1.2 — MIT
+  - ecolor 0.31.1 — MIT OR Apache-2.0
+  - eframe 0.31.1 — MIT OR Apache-2.0
+  - egui_extras 0.31.1 — MIT OR Apache-2.0
+  - egui_glow 0.31.1 — MIT OR Apache-2.0
+  - egui-winit 0.31.1 — MIT OR Apache-2.0
+  - egui 0.31.1 — MIT OR Apache-2.0
+  - emath 0.31.1 — MIT OR Apache-2.0
+  - encoding_rs 0.8.44 — (Apache-2.0 OR MIT) AND BSD-3-Clause
+  - enum-map-derive 0.17.0 — MIT OR Apache-2.0
+  - enum-map 2.7.3 — MIT OR Apache-2.0
+  - epaint_default_fonts 0.31.1 — (MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0
+  - epaint 0.31.1 — MIT OR Apache-2.0
+  - equivalent 1.0.3 — Apache-2.0 OR MIT (juga jalur build)
+  - erased-serde 0.4.11 — MIT OR Apache-2.0 (juga jalur build)
+  - error-code 3.4.0 — BSL-1.0
+  - fallible-iterator 0.3.0 — MIT/Apache-2.0
+  - fallible-streaming-iterator 0.1.9 — MIT/Apache-2.0
+  - fast-float2 0.2.4 — MIT OR Apache-2.0
+  - fastrand 2.5.0 — Apache-2.0 OR MIT (juga jalur build)
+  - fax 0.2.7 — MIT
+  - fdeflate 0.3.7 — MIT OR Apache-2.0
+  - flate2 1.1.11 — MIT OR Apache-2.0
+  - fnv 1.0.7 — Apache-2.0 / MIT (juga jalur build)
+  - foldhash 0.1.5 — Zlib
+  - foldhash 0.2.0 — Zlib (juga jalur build)
+  - form_urlencoded 1.2.3 — MIT OR Apache-2.0 (juga jalur build)
+  - generic-array 0.14.7 — MIT
+  - getrandom 0.3.4 — MIT OR Apache-2.0
+  - getrandom 0.4.4 — MIT OR Apache-2.0 (juga jalur build)
+  - glob 0.3.4 — MIT OR Apache-2.0 (juga jalur build)
+  - glow 0.16.0 — MIT OR Apache-2.0 OR Zlib
+  - glutin_egl_sys 0.7.1 — Apache-2.0
+  - glutin_wgl_sys 0.6.1 — Apache-2.0
+  - glutin-winit 0.5.0 — MIT
+  - glutin 0.32.3 — Apache-2.0
+  - half 2.7.1 — MIT OR Apache-2.0
+  - hashbrown 0.15.5 — MIT OR Apache-2.0
+  - hashbrown 0.17.2 — MIT OR Apache-2.0 (juga jalur build)
+  - hashlink 0.10.0 — MIT OR Apache-2.0
+  - heck 0.5.0 — MIT OR Apache-2.0 (juga jalur build)
+  - html5ever 0.40.1 — MIT OR Apache-2.0 (juga jalur build)
+  - http 1.6.0 — MIT OR Apache-2.0 (juga jalur build)
+  - hybrid-array 0.4.16 — MIT OR Apache-2.0
+  - ico 0.6.0 — MIT
+  - icu_collections 2.4.0 — Unicode-3.0 (juga jalur build)
+  - icu_locale_core 2.4.0 — Unicode-3.0 (juga jalur build)
+  - icu_normalizer_data 2.4.0 — Unicode-3.0 (juga jalur build)
+  - icu_normalizer 2.4.0 — Unicode-3.0 (juga jalur build)
+  - icu_properties_data 2.4.0 — Unicode-3.0 (juga jalur build)
+  - icu_properties 2.4.0 — Unicode-3.0 (juga jalur build)
+  - icu_provider 2.4.0 — Unicode-3.0 (juga jalur build)
+  - ident_case 1.0.1 — MIT/Apache-2.0 (juga jalur build)
+  - idna_adapter 1.2.2 — Apache-2.0 OR MIT (juga jalur build)
+  - idna 1.1.0 — MIT OR Apache-2.0 (juga jalur build)
+  - image 0.25.10 — MIT OR Apache-2.0
+  - indexmap 2.15.0 — Apache-2.0 OR MIT (juga jalur build)
+  - infer 0.22.0 — MIT (juga jalur build)
+  - inout 0.1.4 — MIT OR Apache-2.0
+  - itoa 1.0.19 — MIT OR Apache-2.0 (juga jalur build)
+  - json-patch 5.0.0 — MIT/Apache-2.0 (juga jalur build)
+  - jsonptr 0.8.2 — MIT OR Apache-2.0 (juga jalur build)
+  - keyboard-types 0.8.3 — MIT OR Apache-2.0
+  - libc 0.2.191 — MIT OR Apache-2.0 (juga jalur build)
+  - libloading 0.8.9 — ISC
+  - libsqlite3-sys 0.32.0 — MIT
+  - litemap 0.8.3 — Unicode-3.0 (juga jalur build)
+  - litrs 1.1.0 — MIT OR Apache-2.0
+  - lock_api 0.4.14 — MIT OR Apache-2.0 (juga jalur build)
+  - log 0.4.35 — MIT OR Apache-2.0 (juga jalur build)
+  - lopdf 0.38.0 — MIT
+  - markup5ever 0.40.0 — MIT OR Apache-2.0 (juga jalur build)
+  - md-5 0.10.6 — MIT OR Apache-2.0
+  - memchr 2.8.4 — Unlicense OR MIT (juga jalur build)
+  - memoffset 0.9.1 — MIT
+  - mime_guess2 2.3.1 — MIT
+  - mime 0.3.18 — MIT OR Apache-2.0
+  - miniz_oxide 0.8.9 — MIT OR Zlib OR Apache-2.0
+  - miniz_oxide 0.9.1 — MIT OR Zlib OR Apache-2.0
+  - mio 1.2.6 — MIT
+  - moxcms 0.8.2 — BSD-3-Clause OR Apache-2.0
+  - muda 0.22.2 — Apache-2.0 OR MIT
+  - multiversion_no_op 1.0.0 — Apache-2.0 OR MIT
+  - new_debug_unreachable 1.0.6 — MIT (juga jalur build)
+  - nohash-hasher 0.2.0 — Apache-2.0 OR MIT
+  - nom_locate 5.0.0 — MIT
+  - nom 8.0.0 — MIT
+  - num-conv 0.2.2 — MIT OR Apache-2.0 (juga jalur build)
+  - num-traits 0.2.19 — MIT OR Apache-2.0
+  - once_cell 1.21.4 — MIT OR Apache-2.0
+  - option-ext 0.2.0 — MPL-2.0 (juga jalur build)
+  - owned_ttf_parser 0.25.3 — Apache-2.0
+  - parking_lot_core 0.9.12 — MIT OR Apache-2.0 (juga jalur build)
+  - parking_lot 0.12.5 — MIT OR Apache-2.0 (juga jalur build)
+  - percent-encoding 2.3.2 — MIT OR Apache-2.0 (juga jalur build)
+  - phf_generator 0.14.0 — MIT (juga jalur build)
+  - phf_macros 0.14.0 — MIT (juga jalur build)
+  - phf_shared 0.14.0 — MIT (juga jalur build)
+  - phf 0.14.0 — MIT (juga jalur build)
+  - pin-project-lite 0.2.19 — Apache-2.0 OR MIT
+  - plist 1.10.5 — MIT (juga jalur build)
+  - png 0.18.1 — MIT OR Apache-2.0
+  - potential_utf 0.1.6 — Unicode-3.0 (juga jalur build)
+  - powerfmt 0.2.1 — MIT OR Apache-2.0 (juga jalur build)
+  - ppv-lite86 0.2.21 — MIT OR Apache-2.0
+  - precomputed-hash 0.1.1 — MIT (juga jalur build)
+  - proc-macro2 1.0.107 — MIT OR Apache-2.0 (juga jalur build)
+  - profiling 1.0.18 — MIT OR Apache-2.0
+  - pxfm 0.2.1 — BSD-3-Clause OR Apache-2.0
+  - quick-error 2.0.1 — MIT/Apache-2.0
+  - quick-xml 0.38.4 — MIT
+  - quick-xml 0.42.0 — MIT (juga jalur build)
+  - quote 1.0.47 — MIT OR Apache-2.0 (juga jalur build)
+  - rand_chacha 0.9.0 — MIT OR Apache-2.0
+  - rand_core 0.9.5 — MIT OR Apache-2.0
+  - rand 0.9.5 — MIT OR Apache-2.0
+  - rangemap 1.9.0 — MIT/Apache-2.0
+  - raw-window-handle 0.6.2 — MIT OR Apache-2.0 OR Zlib
+  - regex-automata 0.4.19 — MIT OR Apache-2.0 (juga jalur build)
+  - regex-syntax 0.8.12 — MIT OR Apache-2.0 (juga jalur build)
+  - regex 1.13.2 — MIT OR Apache-2.0 (juga jalur build)
+  - rfd 0.15.4 — MIT
+  - rusqlite 0.34.0 — MIT
+  - rust_xlsxwriter 0.90.2 — MIT OR Apache-2.0
+  - rustc-hash 2.1.4 — Apache-2.0 OR MIT (juga jalur build)
+  - ryu 1.0.23 — Apache-2.0 OR BSL-1.0
+  - same-file 1.0.6 — Unlicense/MIT (juga jalur build)
+  - schemars_derive 0.8.22 — MIT (juga jalur build)
+  - schemars 0.8.22 — MIT (juga jalur build)
+  - scopeguard 1.2.0 — MIT OR Apache-2.0 (juga jalur build)
+  - selectors 0.41.0 — MPL-2.0 (juga jalur build)
+  - semver 1.0.28 — MIT OR Apache-2.0 (juga jalur build)
+  - serde_core 1.0.230 — MIT OR Apache-2.0 (juga jalur build)
+  - serde_derive_internals 0.29.1 — MIT OR Apache-2.0 (juga jalur build)
+  - serde_derive 1.0.230 — MIT OR Apache-2.0 (juga jalur build)
+  - serde_json 1.0.157 — MIT OR Apache-2.0 (juga jalur build)
+  - serde_repr 0.1.21 — MIT OR Apache-2.0
+  - serde_spanned 1.1.3 — MIT OR Apache-2.0 (juga jalur build)
+  - serde_with_macros 3.25.0 — MIT OR Apache-2.0 (juga jalur build)
+  - serde_with 3.25.0 — MIT OR Apache-2.0 (juga jalur build)
+  - serde-untagged 0.1.9 — MIT OR Apache-2.0 (juga jalur build)
+  - serde 1.0.230 — MIT OR Apache-2.0 (juga jalur build)
+  - serialize-to-javascript-impl 0.1.2 — MIT OR Apache-2.0
+  - serialize-to-javascript 0.1.2 — MIT OR Apache-2.0
+  - servo_arc 0.5.0 — MIT OR Apache-2.0 (juga jalur build)
+  - sha2 0.10.9 — MIT OR Apache-2.0
+  - sha2 0.11.3 — MIT OR Apache-2.0
+  - simd-adler32 0.3.10 — MIT
+  - simdutf8 0.1.5 — MIT OR Apache-2.0
+  - siphasher 1.0.5 — MIT OR Apache-2.0 (juga jalur build)
+  - smallvec 1.16.6 — MIT OR Apache-2.0 (juga jalur build)
+  - smol_str 0.2.2 — MIT OR Apache-2.0
+  - socket2 0.6.7 — MIT OR Apache-2.0
+  - stable_deref_trait 1.2.1 — MIT OR Apache-2.0 (juga jalur build)
+  - static_assertions 1.1.0 — MIT OR Apache-2.0
+  - string_cache 0.11.0 — MIT OR Apache-2.0 (juga jalur build)
+  - stringprep 0.1.5 — MIT/Apache-2.0
+  - strsim 0.11.1 — MIT (juga jalur build)
+  - syn 2.0.119 — MIT OR Apache-2.0 (juga jalur build)
+  - syn 3.0.10 — MIT OR Apache-2.0 (juga jalur build)
+  - synstructure 0.14.0 — MIT (juga jalur build)
+  - tao 0.38.0 — Apache-2.0
+  - tauri-codegen 2.8.1 — Apache-2.0 OR MIT
+  - tauri-macros 2.8.1 — Apache-2.0 OR MIT
+  - tauri-runtime-wry 2.14.0 — Apache-2.0 OR MIT
+  - tauri-runtime 2.13.1 — Apache-2.0 OR MIT
+  - tauri-utils 2.11.1 — Apache-2.0 OR MIT (juga jalur build)
+  - tauri 2.13.1 — Apache-2.0 OR MIT
+  - tendril 0.5.1 — MIT OR Apache-2.0 (juga jalur build)
+  - thiserror-impl 2.0.21 — MIT OR Apache-2.0 (juga jalur build)
+  - thiserror 2.0.21 — MIT OR Apache-2.0 (juga jalur build)
+  - tiff 0.11.3 — MIT
+  - time-core 0.1.9 — MIT OR Apache-2.0 (juga jalur build)
+  - time-macros 0.2.32 — MIT OR Apache-2.0 (juga jalur build)
+  - time 0.3.55 — MIT OR Apache-2.0 (juga jalur build)
+  - tinystr 0.8.5 — Unicode-3.0 (juga jalur build)
+  - tinyvec 1.13.3 — Zlib OR Apache-2.0 OR MIT
+  - tokio 1.54.2 — MIT
+  - toml_datetime 1.1.3+spec-1.1.0 — MIT OR Apache-2.0 (juga jalur build)
+  - toml_parser 1.1.7+spec-1.1.0 — MIT OR Apache-2.0 (juga jalur build)
+  - toml_writer 1.2.0+spec-1.1.0 — MIT OR Apache-2.0 (juga jalur build)
+  - toml 1.2.3+spec-1.1.0 — MIT OR Apache-2.0 (juga jalur build)
+  - tr_estimator 4.0.0 — LOKAL (lisensi pemilik TIDAK DITENTUKAN)
+  - tr_studio 5.6.0 — LOKAL (lisensi pemilik TIDAK DITENTUKAN)
+  - tracing-attributes 0.1.32 — MIT
+  - tracing-core 0.1.37 — MIT
+  - tracing 0.1.44 — MIT
+  - tray-icon 0.27.0 — MIT OR Apache-2.0
+  - ttf-parser 0.25.1 — MIT OR Apache-2.0
+  - typeid 1.0.3 — MIT OR Apache-2.0 (juga jalur build)
+  - typenum 1.20.1 — MIT OR Apache-2.0
+  - unicase 2.10.0 — MIT OR Apache-2.0 (juga jalur build)
+  - unicode-bidi 0.3.18 — MIT OR Apache-2.0
+  - unicode-ident 1.0.27 — (MIT OR Apache-2.0) AND Unicode-3.0 (juga jalur build)
+  - unicode-normalization 0.1.26 — (MIT OR Apache-2.0) AND Unicode-3.0
+  - unicode-properties 0.1.5 — (MIT OR Apache-2.0) AND Unicode-3.0
+  - unicode-segmentation 1.14.0 — MIT OR Apache-2.0
+  - url 2.5.9 — MIT OR Apache-2.0 (juga jalur build)
+  - urlpattern 0.6.0 — MIT (juga jalur build)
+  - utf_types 1.0.0 — Apache-2.0 OR MIT (juga jalur build)
+  - utf8_iter 1.1.0 — Apache-2.0 OR MIT (juga jalur build)
+  - uuid 1.29.3 — Apache-2.0 OR MIT (juga jalur build)
+  - walkdir 2.5.1 — Unlicense/MIT (juga jalur build)
+  - web_atoms 0.3.0 — MIT OR Apache-2.0 (juga jalur build)
+  - web-time 1.1.0 — MIT OR Apache-2.0 (juga jalur build)
+  - webbrowser 1.2.8 — MIT OR Apache-2.0
+  - webview2-com-macros 0.8.1 — MIT
+  - webview2-com-sys 0.39.1 — MIT
+  - webview2-com 0.39.1 — MIT
+  - weezl 0.1.12 — MIT OR Apache-2.0
+  - winapi-util 0.1.11 — Unlicense OR MIT (juga jalur build)
+  - winapi 0.3.9 — MIT/Apache-2.0
+  - window-vibrancy 0.8.1 — Apache-2.0 OR MIT
+  - windows_x86_64_msvc 0.52.6 — MIT OR Apache-2.0
+  - windows-collections 0.3.2 — MIT OR Apache-2.0
+  - windows-core 0.62.2 — MIT OR Apache-2.0
+  - windows-future 0.3.2 — MIT OR Apache-2.0
+  - windows-implement 0.60.2 — MIT OR Apache-2.0
+  - windows-interface 0.59.3 — MIT OR Apache-2.0
+  - windows-link 0.101.0 — MIT OR Apache-2.0 (juga jalur build)
+  - windows-link 0.2.1 — MIT OR Apache-2.0 (juga jalur build)
+  - windows-numerics 0.3.1 — MIT OR Apache-2.0
+  - windows-result 0.4.1 — MIT OR Apache-2.0
+  - windows-strings 0.5.1 — MIT OR Apache-2.0
+  - windows-sys 0.101.0 — MIT OR Apache-2.0 (juga jalur build)
+  - windows-sys 0.52.0 — MIT OR Apache-2.0
+  - windows-sys 0.59.0 — MIT OR Apache-2.0
+  - windows-sys 0.61.2 — MIT OR Apache-2.0 (juga jalur build)
+  - windows-targets 0.52.6 — MIT OR Apache-2.0
+  - windows-threading 0.2.1 — MIT OR Apache-2.0
+  - windows-version 0.1.7 — MIT OR Apache-2.0
+  - windows 0.62.2 — MIT OR Apache-2.0
+  - winit 0.30.13 — Apache-2.0
+  - winnow 1.0.5 — MIT (juga jalur build)
+  - writeable 0.6.4 — Unicode-3.0 (juga jalur build)
+  - wry 0.58.2 — Apache-2.0 OR MIT
+  - yoke-derive 0.8.4 — Unicode-3.0 (juga jalur build)
+  - yoke 0.8.4 — Unicode-3.0 (juga jalur build)
+  - zerocopy-derive 0.8.66 — BSD-2-Clause OR Apache-2.0 OR MIT
+  - zerocopy 0.8.66 — BSD-2-Clause OR Apache-2.0 OR MIT
+  - zerofrom-derive 0.1.8 — Unicode-3.0 (juga jalur build)
+  - zerofrom 0.1.8 — Unicode-3.0 (juga jalur build)
+  - zerotrie 0.2.5 — Unicode-3.0 (juga jalur build)
+  - zerovec-derive 0.11.7 — Unicode-3.0 (juga jalur build)
+  - zerovec 0.11.9 — Unicode-3.0 (juga jalur build)
+  - zip 2.6.1 — MIT
+  - zip 4.6.1 — MIT
+  - zlib-rs 0.6.9 — Zlib
+  - zmij 1.0.23 — MIT (juga jalur build)
+  - zopfli 0.8.4 — Apache-2.0
+  - zune-core 0.5.4 — MIT OR Apache-2.0 OR Zlib
+  - zune-jpeg 0.5.15 — MIT OR Apache-2.0 OR Zlib
+
+================================================================
+LAMPIRAN B — DAFTAR RUNTIME FRONTEND
+================================================================
+  - @fontsource-variable/dm-sans 5.3.1 — OFL-1.1
+  - @tauri-apps/api 2.13.0 — Apache-2.0 OR MIT
+  - lucide-react 1.91.0 — ISC
+  - react-dom 19.3.1 — MIT
+  - react 19.3.1 — MIT
+  - scheduler 0.28.0 — MIT
+
+================================================================
+LAMPIRAN C — NON-RUNTIME (EXCLUDED DI SBOM)
+================================================================
+Crate build/dev (30): autocfg 1.5.1, cargo_toml 1.0.1, cc 1.14.0, cfg_aliases 0.2.2, embed-resource 3.0.12, find-msvc-tools 0.1.18, gl_generator 0.14.0, jobserver 0.1.35, khronos_api 3.1.0, phf_codegen 0.14.0, phf_generator 0.11.3, phf_macros 0.11.3, phf_shared 0.11.3, phf 0.11.3, pkg-config 0.3.34, rand_core 0.6.4, rand 0.8.8, rustc_version 0.4.1, rustversion 1.0.23, shlex 2.0.1, static_vcruntime 3.0.0, string_cache_codegen 0.11.2, tauri-build 2.8.1, tauri-winres 0.3.7, vcpkg 0.2.15, version_check 0.9.5, vswhom-sys 0.1.3, vswhom 0.1.0, winreg 0.56.0, xml-rs 0.8.29.
+Paket npm build (13): @oxc-project/types 0.161.0, @rolldown/pluginutils 1.1.2, detect-libc 2.1.2, fdir 6.5.0, lightningcss 1.33.0, nanoid 3.3.20, picocolors 1.1.1, picomatch 4.0.7, postcss 8.5.35, rolldown 1.4.0, source-map-js 1.3.0, tinyglobby 0.2.17, vite 8.4.2.
+Paket npm lain tak terjangkau (29): @rolldown/binding-android-arm-eabi 1.4.0, @rolldown/binding-android-arm64 1.4.0, @rolldown/binding-darwin-arm64 1.4.0, @rolldown/binding-darwin-x64 1.4.0, @rolldown/binding-freebsd-x64 1.4.0, @rolldown/binding-linux-arm-gnueabihf 1.4.0, @rolldown/binding-linux-arm64-gnu 1.4.0, @rolldown/binding-linux-arm64-musl 1.4.0, @rolldown/binding-linux-ppc64-gnu 1.4.0, @rolldown/binding-linux-s390x-gnu 1.4.0, @rolldown/binding-linux-x64-gnu 1.4.0, @rolldown/binding-linux-x64-musl 1.4.0, @rolldown/binding-openharmony-arm64 1.4.0, @rolldown/binding-wasm32-wasi 1.4.0, @rolldown/binding-win32-arm64-msvc 1.4.0, @rolldown/binding-win32-x64-msvc 1.4.0, fsevents 2.3.3, lightningcss-android-arm64 1.33.0, lightningcss-darwin-arm64 1.33.0, lightningcss-darwin-x64 1.33.0, lightningcss-freebsd-x64 1.33.0, lightningcss-linux-arm-gnueabihf 1.33.0, lightningcss-linux-arm64-gnu 1.33.0, lightningcss-linux-arm64-musl 1.33.0, lightningcss-linux-x64-gnu 1.33.0, lightningcss-linux-x64-musl 1.33.0, lightningcss-win32-arm64-msvc 1.33.0, lightningcss-win32-x64-msvc 1.33.0, napi-windows-process-start-time 0.1.0.
+Referensi host (bukan didistribusikan): RevitAPI, RevitAPIUI, Microsoft.NETCore.App, Microsoft.WindowsDesktop.App.WPF.
+
+— Akhir NOTICE —

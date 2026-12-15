@@ -1,0 +1,8 @@
+node_modules/
+.next/
+*.tsbuildinfo
+revit-addin/**/bin/
+revit-addin/**/obj/
+revit-addin/**/TestResults/
+data/keluaran/
+.env.local

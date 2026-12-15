@@ -1,0 +1,28 @@
+/* Tinjauan asal biaya (R12 Cakupan) — ringkas ala BoqRab R11: terang abu-biru,
+   garis tipis, fokus biru, prefiks ckp-. Dipasang AuditQS di BoqRab. */
+.ckp{border:1px solid #cfdbe3;border-radius:6px;background:#f7fafc;color:#20384a;font-size:12.5px;margin:0 0 10px;overflow:hidden}
+.ckp-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#e8f0f5;border-bottom:1px solid #cfdbe3;padding:7px 10px}
+.ckp-head h3{margin:0;font-size:12.5px;letter-spacing:.02em;color:#1f3a4d}
+.ckp-sub{color:#5b7484;font-size:11.5px;margin-right:auto}
+.ckp-mini{padding:2px 7px;font-size:11px;border-radius:4px}
+.ckp :focus-visible{outline:2px solid #2b7cbc;outline-offset:1px}
+.ckp-utama{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px;background:#fff;border-bottom:1px solid #dbe4ea}
+.ckp-persen{font-size:19px;line-height:1.1;color:#17476e;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ckp-utama span{color:#335069;font-size:12px}
+.ckp-body{padding:8px 10px 10px}
+.ckp-definisi{margin:0 0 8px;color:#48617a;font-size:11.5px;line-height:1.5}
+.ckp-bar{display:flex;height:9px;border:1px solid #c9d6df;border-radius:4px;overflow:hidden;background:#fff;margin:0 0 8px}
+.ckp-seg{display:block;height:100%}
+.ckp-seg-bim{background:#2b7cbc}
+.ckp-seg-manual{background:#8aa5b8}
+.ckp-seg-impor{background:#5da271}
+.ckp-seg-campuran{background:#d9a441}
+.ckp-scroll{overflow:auto;border:1px solid #dbe4ea;border-radius:5px;background:#fff;max-width:100%}
+.ckp-scroll table{width:100%;border-collapse:collapse;font-size:12px}
+.ckp-scroll th,.ckp-scroll td{padding:6px 8px;border-bottom:1px solid #e2eaf0;text-align:left;vertical-align:top;color:#1c3547}
+.ckp-scroll th{background:#eef3f6;color:#335069;font-size:11.5px;white-space:nowrap}
+.ckp-scroll td.num,.ckp-scroll th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ckp-scroll tfoot td{background:#eaf3fb;font-weight:700;border-bottom:0}
+.ckp-note{margin:7px 0 0;color:#48617a;font-size:11.5px;line-height:1.5}
+.ckp-alasan{margin-top:8px;background:#fff5e7;border:1px solid #e6c89a;border-radius:5px;color:#7a4510;padding:7px 9px;font-size:11.5px}
+.ckp-alasan ul{margin:4px 0;padding-left:17px}

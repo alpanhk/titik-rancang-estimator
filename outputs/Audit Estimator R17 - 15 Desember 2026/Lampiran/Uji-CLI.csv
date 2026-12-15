@@ -1,0 +1,8 @@
+﻿Kasus,Item,Langsung,Total,Masalah,Peringatan,Versi SQLite,Revisi dalam JSON,Waktu ms satu run,SHA256 awal dan akhir sama,Sumber relatif R17
+Galian,1,25516750.0,32572131.374999996,0,0,2,1,111,a0a919f5b1097826ff451187274b5aaff32e5565fa5c6b44b4d979d10c4ff159,kerja/UjiHybrid/H1-Hitung/data/Proyek.tre3
+TPS,109,1925677250.226607,2057349148.0,0,0,2,1,359,fae6dd7a7ffaf81e0eaf7469842c91debf971e8506d3b89ffc0fe3fdf4ec3d5b,kerja/R17-E2EInstaller/e2e/GedungTPS109/GedungTPS-Ringkas.tre3
+Lampung,25785,715909146486.4778,794579000000.0,1,11,1,0,247,2b6ea9f06c990bb237dcffaab0577f10e8a85d7fea5e5cea767b9c19aab5a664,kerja/UjiHybrid/H3-Perf/data/Lampung.tre3
+NSMTS,1,0.0,0.0,1,0,1,0,78,74699966d64eccce9a2f6ee988b39d6f6815925964f3944a5c3251625001986d,kerja/UjiHybrid/H2-Save/data/nsmts-sumber.tre3
+Dinding,3,2550000.0,2550000.0,0,0,3,2,83,70de86aac0d27bbaae0eddd336a01d910ff8a850ed32e98222df4ea6808071a7,Uji-Manual-Codex/Estimator-1512a/Dinding.tre3
+Alur,3,2400000.0,2400000.0,0,0,5,4,75,c2bee1e15150e9f866f94dbf8a75ac1187cd6bfd2b71028ea82e427201cad004,Uji-Manual-Codex/Estimator-1512a/Alur.tre3
+H4,1,26271837.5,33536000.568749994,0,0,4,3,88,4a85def494a3664b8127aa0e85fa50a2c2405d03c324addc2ac662e7f31528bb,kerja/UjiHybrid/H4-NavUI/Profil/LocalAppData/TitikRancang/Proyek/Proyek.tre3

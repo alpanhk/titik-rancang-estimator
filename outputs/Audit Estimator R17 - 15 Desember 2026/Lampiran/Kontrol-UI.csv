@@ -1,0 +1,602 @@
+﻿ID,Sumber studio,Baris,Kolom,Elemen,Teks langsung,aria-label,Judul,Aksi,Peran,Jenis,Contoh isian,Peristiwa,Aturan nonaktif
+UI-001,Bim.tsx,42,30,button,Sesi terbaru,,,,,,,onClick,
+UI-002,Bim.tsx,42,110,button,Buka data Revit,,,,,,,onClick,
+UI-003,Bim.tsx,42,190,button,Baca ulang,,,,,,,onClick,
+UI-004,Bim.tsx,42,279,button,Minta pembaruan,,,,,,,onClick,
+UI-005,Bim.tsx,43,8,p,,,,,"""status""",,,,
+UI-006,Bim.tsx,47,31,input,,,,,,,"""Cari elemen, zona, level…""",onChange,
+UI-007,Bim.tsx,48,2,select,,"""Filter kategori""",,,,,,onChange,
+UI-008,Bim.tsx,49,2,select,,"""Filter level""",,,,,,onChange,
+UI-009,Bim.tsx,50,2,select,,"""Filter metode ukur""",,,,,,onChange,
+UI-010,Bim.tsx,51,2,select,,"""Filter satuan kompatibel""",,,,,,onChange,
+UI-011,Bim.tsx,52,17,button,Hapus filter,,,,,,,onClick,
+UI-012,Bim.tsx,53,2,select,,"""Pekerjaan tujuan""",,,,,,onChange,{staging}
+UI-013,Bim.tsx,54,57,small,Pekerjaan tujuan tidak ditemukan. Pilih pekerjaan tujuan secara manual.,,,,"""alert""",,,,
+UI-014,Bim.tsx,55,2,button,Tinjau tautan ( ),,,,,,,onClick,{!keys.length||s.stale||tgt.missing||!item}
+UI-015,Bim.tsx,56,2,button,Tinjau sinkronisasi,,,,,,,onClick,{staging||s.stale}
+UI-016,Bim.tsx,58,24,div,,,,,"""alert""",,,,
+UI-017,Bim.tsx,64,27,div,,,,,"""alert""",,,,
+UI-018,Bim.tsx,66,30,button,Simpan revisi,,,,,,,onClick,
+UI-019,Bim.tsx,74,137,button,Batal,,,,,,,onClick,
+UI-020,Bim.tsx,76,147,input,,{r.label},,,,"""checkbox""",,onChange,{!!reason}
+UI-021,Bim.tsx,76,554,button,Sorot,,,,,,,onClick,
+UI-022,BoqRab.tsx,244,11,button, ,{expanded ? 'Tutup cabang' : 'Buka cabang'},,,,"""button""",,onClick,
+UI-023,BoqRab.tsx,248,9,button, ,,{`${labelPath} — ${n.count} pekerjaan — ${subNilai}`},,,"""button""",,onClick,
+UI-024,BoqRab.tsx,293,9,button,Panel WBS,,,,,"""button""",,onClick,
+UI-025,BoqRab.tsx,294,9,button,Panel rincian,,,,,"""button""",,onClick,
+UI-026,BoqRab.tsx,295,9,button,Audit kuantitas ,,,,,"""button""",,onClick,
+UI-027,BoqRab.tsx,300,11,input,,"""Cari dalam tabel""",,,,,"""Cari kode atau uraian…""",onChange,
+UI-028,BoqRab.tsx,305,9,select,  ,"""Filter kelompok""",,,,,,onChange,
+UI-029,BoqRab.tsx,315,13,button,,"""Hapus filter cabang""",,,,"""button""",,onClick,
+UI-030,BoqRab.tsx,321,13,button,,"""Hapus saringan elemen""",,,,"""button""",,onClick,
+UI-031,BoqRab.tsx,335,9,p,  ,,,,"""status""",,,,
+UI-032,BoqRab.tsx,338,15,button,Tampilkan semua,,,,,"""button""",,onClick,
+UI-033,BoqRab.tsx,339,15,button,Tutup,"""Tutup status elemen""",,,,"""button""",,onClick,
+UI-034,BoqRab.tsx,348,15,button,Sembunyikan,,,,,"""button""",,onClick,
+UI-035,BoqRab.tsx,352,15,input,,"""Cari cabang WBS""",,,,"""search""","""Cari cabang…""",onChange,
+UI-036,BoqRab.tsx,358,15,button, ,,{`Semua pekerjaan — ${items.length} pekerjaan`},,,"""button""",,onClick,
+UI-037,BoqRab.tsx,382,23,button, ,,{`${n.path} — ${n.count} pekerjaan — ${money(n.subtotal)}`},,,"""button""",,onClick,
+UI-038,BoqRab.tsx,433,21,tr,        ,,,,,,,onClick,
+UI-039,BoqRab.tsx,458,27,button,Rincian,,,,,"""button""",,onClick,
+UI-040,BoqRab.tsx,459,27,button, ,,,,,"""button""",,onClick,
+UI-041,BoqRab.tsx,463,29,button,Volume &amp; pemetaan,,,,,"""button""",,onClick,
+UI-042,BoqRab.tsx,475,15,button,Sebelumnya,,,,,"""button""",,onClick,{pg.page <= 1}
+UI-043,BoqRab.tsx,477,15,button,Berikutnya,,,,,"""button""",,onClick,{pg.page >= pg.totalPages}
+UI-044,BoqRab.tsx,490,17,button,Audit kuantitas,,,,,"""button""",,onClick,
+UI-045,BoqRab.tsx,491,17,button,Sembunyikan,,,,,"""button""",,onClick,
+UI-046,BoqRab.tsx,597,25,button,Lihat di model,,,,,"""button""",,onClick,
+UI-047,BoqRab.tsx,606,19,button, ,,,,,"""button""",,onClick,
+UI-048,BoqRab.tsx,610,21,button,Volume &amp; pemetaan,,,,,"""button""",,onClick,
+UI-049,Cakupan.tsx,202,9,button, ,,,,,"""button""",,onClick,
+UI-050,Cakupan.tsx,210,7,div,  ,,,,"""status""",,,,
+UI-051,Cakupan.tsx,279,13,div,   ,,,,"""alert""",,,,
+UI-052,CostMethod.tsx,26,39,input,,,,,,"""number""",,onChange,
+UI-053,CostMethod.tsx,30,2,button,,,,,,,,onClick,{p.rates_locked||busy}
+UI-054,CostMethod.tsx,32,40,select,,,,,,,,onChange,
+UI-055,CostMethod.tsx,38,2,button,,,,,,,,onClick,{!ready||busy}
+UI-056,CostReviewPanel.tsx,20,7,p,  ,,,,"""status""",,,,
+UI-057,CostReviewPanel.tsx,43,17,button,→,,,,,"""button""",,onClick,
+UI-058,CostReviewPanel.tsx,50,95,button,Buka pemeriksaan,,,,,"""button""",,onClick,
+UI-059,CostReviewPanel.tsx,52,32,p,Data mesin biaya belum tersedia. Muat ulang proyek sebelum menafsirkan total apa pun di halaman ini.,,,,"""alert""",,,,
+UI-060,Editor.tsx,39,54,p,,,,,"""alert""",,,,
+UI-061,Editor.tsx,39,85,button,Pilih data secara manual,,,,,"""button""",,onClick,
+UI-062,Editor.tsx,45,67,input,,,,,,,,onChange,{disable}
+UI-063,Editor.tsx,46,54,input,,{k+' '+(i+1)},,,,,,onChange,
+UI-064,Editor.tsx,47,38,button,Hapus,,,,,"""button""",,onClick,{draft[key].length===1}
+UI-065,Editor.tsx,88,73,input,,"""Cari kode atau uraian""",,,,,"""Cari kode atau uraian""",onChange,
+UI-066,Editor.tsx,88,237,select,,"""Pilih data""",,,,,,onChange,
+UI-067,Editor.tsx,88,538,button,Tambah baru,,,,,,,onClick,
+UI-068,Editor.tsx,90,523,p,Ada perubahan belum disimpan. Pindah pilihan akan membuang perubahan itu. ,,,,"""alert""",,,,
+UI-069,Editor.tsx,90,613,button,Buang perubahan,,,,,"""button""",,onClick,
+UI-070,Editor.tsx,90,714,button,Tetap di draf,,,,,"""button""",,onClick,
+UI-071,Editor.tsx,94,179,input,,,,,,,"""Kode atau istilah pekerjaan""",onChange,
+UI-072,Editor.tsx,94,300,select,,,,,,,,onChange,{locked}
+UI-073,Editor.tsx,94,744,input,,,,,,,,onChange,{locked}
+UI-074,Editor.tsx,96,31,button,Tambah rincian,,,,,"""button""",,onClick,
+UI-075,Editor.tsx,98,31,button,,,,,,"""submit""",,,
+UI-076,Editor.tsx,98,139,button,Atur ulang,,,,,"""button""",,onClick,
+UI-077,Editor.tsx,98,251,p,,,,,"""alert""",,,,
+UI-078,Find.tsx,11,2,select,,"""Kategori pekerjaan""",,,,,,onChange,
+UI-079,Find.tsx,12,2,select,,"""Kelompok pekerjaan""",,,,,,onChange,
+UI-080,Find.tsx,13,9,input,,,,,,"""checkbox""",,onChange,
+UI-081,Find.tsx,14,17,input,,,,,,"""checkbox""",,onChange,
+UI-082,Find.tsx,15,2,button,Atur ulang,,,,,"""button""",,onClick,
+UI-083,Library.tsx,52,50,input,,,,,,,,onChange,{lock}
+UI-084,Library.tsx,84,64,select,,,,,,,,onChange,
+UI-085,Library.tsx,84,153,button,Salin master,,,,,,,onClick,
+UI-086,Library.tsx,84,240,button,Ekspor Excel,,,,,,,onClick,{busy}
+UI-087,Library.tsx,86,45,button,,,,,,,,onClick,
+UI-088,Library.tsx,87,8,p,,,,,"""alert""",,,,
+UI-089,Library.tsx,88,41,input,,"""Cari pustaka""",,,,,"""Cari kode, istilah atau satuan…""",onChange,
+UI-090,Library.tsx,88,175,select,,"""Filter masalah harga""",,,,,,onChange,
+UI-091,Library.tsx,88,519,button,Tambah,,,,,,,onClick,
+UI-092,Library.tsx,90,1140,button,,,,,,,,onClick,
+UI-093,Library.tsx,90,1260,select,,,,,,,,onChange,
+UI-094,Library.tsx,92,302,button,,,,,,,,onClick,{busy}
+UI-095,Library.tsx,93,41,div,    ,,,,"""dialog""",,,,
+UI-096,Library.tsx,94,140,input,,"""Akhiran huruf""",,,,,,onChange,{op==='Edit'}
+UI-097,Library.tsx,94,651,input,,,,,,,,onChange,
+UI-098,Library.tsx,96,73,input,,,,,,,,onChange,
+UI-099,Library.tsx,96,360,input,,,,,,,,onChange,
+UI-100,Library.tsx,96,454,input,,,,,,,,onChange,
+UI-101,Library.tsx,96,569,button,Hapus,,,,,,,onClick,
+UI-102,Library.tsx,97,2,button,Tambah komponen,,,,,,,onClick,
+UI-103,Library.tsx,100,246,input,,,,,,,,onChange,
+UI-104,Library.tsx,101,12,p,,,,,"""alert""",,,,
+UI-105,Library.tsx,101,66,button,Batal,,,,,,,onClick,{busy}
+UI-106,Library.tsx,101,166,button,,,,,,,,onClick,{busy||del&&!!(refs.length+children.length)}
+UI-107,main.tsx,22,389,dialog,,,,,,,,"onCancel,onClick",
+UI-108,main.tsx,22,668,button,,"""Tutup dialog""",,,,,,onClick,
+UI-109,main.tsx,28,649,Link,Susun jadwal →,,,,,,,,
+UI-110,main.tsx,28,972,select,,"""Interval grafik""",,,,,,onChange,
+UI-111,main.tsx,28,1232,button,Rencana,,,,,,,onClick,
+UI-112,main.tsx,28,1364,button,Aktual,,,,,,,onClick,
+UI-113,main.tsx,28,1572,svg,,"""Grafik rencana dan progres aktual. Pilih titik untuk melihat bukti per periode.""",,,"""img""",,,onMouseLeave,
+UI-114,main.tsx,28,3396,rect,,{'Rincian minggu '+w.index},,,"""button""",,,"onMouseEnter,onFocus,onClick,onKeyDown",
+UI-115,main.tsx,28,3913,Link,Lihat jadwal,,,,,,,,
+UI-116,main.tsx,28,4009,Modal,,,{'Progres minggu '+detail.index},,,,,onClose,
+UI-117,main.tsx,28,4745,Link,Lihat catatan opname,,,,,,,,
+UI-118,main.tsx,33,56,a,,,,,,,,onClick,
+UI-119,main.tsx,55,28,section,,,,,"""alertdialog""",,,,
+UI-120,main.tsx,55,274,p,,,,,"""alert""",,,,
+UI-121,main.tsx,55,535,button,Buka lainnya,,,,,,,onClick,
+UI-122,main.tsx,55,679,button,Coba lagi,,,,,,,onClick,
+UI-123,main.tsx,55,898,button,Buka simulasi,,,,,,,onClick,
+UI-124,main.tsx,72,271,button,Buka,,,,,"""button""",,onClick,
+UI-125,main.tsx,76,101,button,,,{opts.title||label},,,"""button""",,onClick,{opts.disabled}
+UI-126,main.tsx,78,1,div,   ,"""Ruang kerja utama""",,,"""tablist""",,,,
+UI-127,main.tsx,79,1,button,Kuantitas Model BIM,,,,"""tab""","""button""",,onClick,
+UI-128,main.tsx,80,1,button,Daftar Kuantitas (BoQ),,,,"""tab""","""button""",,onClick,
+UI-129,main.tsx,81,143,button,Ruang kerja,,"""Ruang kerja — pilih proyek""","""workspace-select""",,"""button""",,onClick,
+UI-130,main.tsx,81,328,button,Database,,"""Database master""","""database-master""",,"""button""",,onClick,
+UI-131,main.tsx,81,488,button,Panduan,,"""Panduan penggunaan""","""panduan""",,"""button""",,onClick,
+UI-132,main.tsx,81,662,button,Info,,"""Informasi ruang kerja""","""info""",,"""button""",,onClick,
+UI-133,main.tsx,81,814,button,Klasik,,"""Editor Klasik membuka berkas tersimpan""","""klasik""",,"""button""",,onClick,
+UI-134,main.tsx,81,959,button,Ringkasan,,"""Ringkasan proyek""","""ringkasan""",,"""button""",,onClick,
+UI-135,main.tsx,81,1116,button,Simpan sebagai…,,"""Simpan sebagai berkas baru""","""save-as""",,"""button""",,onClick,
+UI-136,main.tsx,83,1,div,     ,"""Perintah ruang kerja""",,,"""toolbar""",,,,
+UI-137,main.tsx,112,151,div,,,,,"""alert""",,,,
+UI-138,main.tsx,112,211,button,Tutup,"""Tutup pesan kesalahan""",,,,"""button""",,onClick,
+UI-139,main.tsx,112,337,div,,,,,"""status""",,,,
+UI-140,main.tsx,112,421,button,Tutup,"""Tutup pesan""",,,,"""button""",,onClick,
+UI-141,main.tsx,113,726,button,Ambil dari Revit,,,,,,,onClick,
+UI-142,main.tsx,113,1337,button,Buka lainnya…,,,,,,,onClick,
+UI-143,main.tsx,113,1399,button,Proyek baru,,,,,,,onClick,
+UI-144,main.tsx,113,1938,button,Ambil dari Revit,,,,,,,onClick,
+UI-145,main.tsx,113,2044,button,Buka proyek,,,,,,,onClick,
+UI-146,main.tsx,113,2127,button,Proyek baru,,,,,,,onClick,
+UI-147,main.tsx,113,2199,button,Tambah pekerjaan,,,,,,,onClick,
+UI-148,main.tsx,113,2297,button,Dari Revit,,,,,,,onClick,
+UI-149,main.tsx,113,2383,button,Sinkronkan,,"""Periksa pembaruan volume dari Revit""",,,,,onClick,
+UI-150,main.tsx,113,2508,button,Ambil dari Revit,,,,,,,onClick,
+UI-151,main.tsx,113,2607,button,Kontrol 5D,,,,,,,onClick,
+UI-152,main.tsx,113,2700,button,Periksa ( ),,,,,,,onClick,
+UI-153,main.tsx,113,2794,button,Ekspor laporan,,,,,,,onClick,
+UI-154,main.tsx,113,2889,button,Sinkronkan,,"""Periksa pembaruan volume dari Revit""",,,,,onClick,
+UI-155,main.tsx,113,3014,button,Ambil dari Revit,,,,,,,onClick,
+UI-156,main.tsx,113,3113,button,Kontrol 5D,,,,,,,onClick,
+UI-157,main.tsx,113,3206,button,Ekspor laporan,,,,,,,onClick,
+UI-158,main.tsx,113,3352,div,,"""Ilustrasi teknis aksonometri gedung perkantoran""",,,"""img""",,,,
+UI-159,main.tsx,113,4977,Link,,,,,,,,,
+UI-160,main.tsx,113,5804,Link,,"""Buka rincian anggaran""",,,,,,,
+UI-161,main.tsx,113,6849,Link,,,,,,,,,
+UI-162,main.tsx,114,672,button,Buka RAB,,,,,,,onClick,
+UI-163,main.tsx,115,9,Modal,,,{modal==='projects'?'Pilih proyek':modal==='info'?'Informasi ruang kerja':'Panduan penggunaan'},,,,,onClose,
+UI-164,main.tsx,115,467,button,Ruang kerja,,,,,,,onClick,
+UI-165,main.tsx,115,547,button,Daftar proyek,,,,,,,onClick,
+UI-166,main.tsx,115,907,button,Buka proyek lainnya…,,,,,,,onClick,
+UI-167,main.tsx,115,1004,button,Proyek baru,,,,,,,onClick,
+UI-168,main.tsx,116,213,button,Buka proyek,,,,,,,onClick,
+UI-169,main.tsx,116,294,button,Proyek baru,,,,,,,onClick,
+UI-170,main.tsx,117,160,button,Harga &amp; AHSP,,,,,,,onClick,
+UI-171,main.tsx,118,142,button,Volume &amp; pemetaan,,,,,,,onClick,
+UI-172,main.tsx,118,232,button,Tambah manual,,,,,,,onClick,
+UI-173,main.tsx,119,109,button,Rencana anggaran,,,,,,,onClick,
+UI-174,main.tsx,120,240,button,Pemeriksaan,,,,,,,onClick,
+UI-175,main.tsx,121,171,button,Jadwal &amp; progres,,,,,,,onClick,
+UI-176,main.tsx,122,190,button,Pusat dokumen,,,,,,,onClick,
+UI-177,main.tsx,122,272,button,Cetak jilid,,,,,,,onClick,
+UI-178,main.tsx,124,13,Modal,    ,,{exportReq.assessment.level==='blocked'?'Ekspor diblokir':exportReq.assessment.level==='draft-confirm'?'Ekspor draf — masalah masih ada':'Periksa sebelum ekspor'},,,,,onClose,
+UI-179,main.tsx,132,40,button,Buka pemeriksaan,,,,,"""button""",,onClick,{exportBusy}
+UI-180,main.tsx,133,1,button,Batal,,,,,"""button""",,onClick,{exportBusy}
+UI-181,main.tsx,134,42,button,,,,,,"""button""",,onClick,{exportBusy}
+UI-182,main.tsx,136,23,Modal,,,{confirm.title},,,,,onClose,
+UI-183,main.tsx,136,155,button,Batal — kembali,,,,,"""button""",,onClick,
+UI-184,main.tsx,136,249,button,,,,,,"""button""",,onClick,
+UI-185,Master.tsx,50,69,input,,,,,,{type},,onChange,
+UI-186,Master.tsx,54,186,button,Harga proyek,,,,,,,onClick,
+UI-187,Master.tsx,55,137,button,,,,,,,,onClick,
+UI-188,Master.tsx,56,8,p,,,,,"""alert""",,,,
+UI-189,Master.tsx,58,30,button,"Impor Excel, CSV atau TRE3",,,,,,,onClick,{busy}
+UI-190,Master.tsx,58,148,button,Salin pustaka proyek aktif,,,,,,,onClick,{busy||!p.resources.length}
+UI-191,Master.tsx,58,282,button,Unduh versi CSV,,,,,,,onClick,{!meta.url||busy}
+UI-192,Master.tsx,60,78,select,,,,,,,,onChange,
+UI-193,Master.tsx,61,22,select,,,,,,,,onChange,
+UI-194,Master.tsx,63,814,button,Periksa sumber daring,,,,,,,onClick,
+UI-195,Master.tsx,64,358,select,,,,,,,,onChange,
+UI-196,Master.tsx,66,145,input,,,,,,"""checkbox""",,onChange,
+UI-197,Master.tsx,67,30,button,Buat dari master,,,,,,,onClick,{!key||!ready||!project.name.trim()||busy||(central&&project.overhead+project.profit<=0)}
+UI-198,Master.tsx,67,336,button,Mulai kosong,,,,,,,onClick,
+UI-199,Master.tsx,71,31,input,,,,,,,"""Cari kode atau uraian""",onChange,
+UI-200,Master.tsx,71,121,button,Pilih semua,,,,,,,onClick,
+UI-201,Master.tsx,71,176,button,Hapus pilihan,,,,,,,onClick,
+UI-202,Master.tsx,72,183,input,,,,,,"""checkbox""",,onChange,
+UI-203,Master.tsx,73,40,button,Tinjau penerapan,,,,,,,onClick,{!path||!v.applied}
+UI-204,Master.tsx,73,221,button,Setujui dan simpan,,,,,,,onClick,{busy}
+UI-205,Master.tsx,73,519,button,Batal,,,,,,,onClick,
+UI-206,ModelProperties.tsx,58,12,p,"Pilih elemen pada pohon struktur, tabel pengukuran, atau pratinjau spasial untuk melihat properti dan kuantitasnya.",,,,"""status""",,,,
+UI-207,ModelProperties.tsx,61,12,p,Elemen tidak ditemukan pada sumber panel ini. Proyek/model tidak diganti otomatis.,,,,"""alert""",,,,
+UI-208,ModelProperties.tsx,88,9,span,Status hubungan:,,,,"""status""",,,,
+UI-209,ModelProperties.tsx,152,7,button,Telusuri di RAB,,,,,"""button""",,onClick,
+UI-210,ModelSpatial.tsx,321,5,button,,{label},{label},,,"""button""",,onClick,{mati}
+UI-211,ModelSpatial.tsx,352,24,div,        ,"""Kontrol tampilan""",,,"""toolbar""",,,,
+UI-212,ModelSpatial.tsx,364,24,div,Terpilih:     ,,,,"""status""",,,,
+UI-213,ModelSpatial.tsx,369,24,button,Atur ulang putaran,,,,,"""button""",,onClick,
+UI-214,ModelSpatial.tsx,373,7,svg,  ,"{`${labelMode}: ${urai.elemen.length} elemen. Seret untuk memutar, roda untuk memperbesar, klik garis untuk memilih.`}",,,"""img""",,,"onPointerDown,onPointerMove,onPointerUp,onPointerLeave",
+UI-215,ModelSpatial.tsx,380,13,line, ,,,,,,,onClick,
+UI-216,ModelSpatial.tsx,400,11,button, ,,{`${e.label} · ${e.level} · ${e.category}`},,,"""button""",,onClick,
+UI-217,ModelSpatial.tsx,408,7,p,"Geometri tidak tersedia pada data yang diterima — tidak ada bidang garis/koordinat asli.         Ringkasan di bawah hanya menampilkan hubungan level → kategori → elemen persis dari data, tanpa bentuk 3D karangan.",,,,"""note""",,,,
+UI-218,ModelSpatial.tsx,426,21,button, ,,{`${e.label} · ${e.level} · ${e.category} · ${e.baris} baris ukur`},,,"""button""",,onClick,
+UI-219,ModelTree.tsx,40,12,p,Tidak ada elemen pada struktur model untuk tampilan ini. Periksa filter atau ambil ulang data di Revit.,,,,"""status""",,,,
+UI-220,ModelTree.tsx,45,7,button,,{(open.has(kunci) ? 'Lipat ' : 'Buka ') + label},,,,"""button""",,onClick,
+UI-221,ModelTree.tsx,47,11,button,,{filterLabel},{label},,,"""button""",,onClick,
+UI-222,ModelTree.tsx,54,5,div,  ,"""Pohon struktur model""",,,"""tree""",,,,
+UI-223,ModelTree.tsx,81,43,button, ,,"{[e.label, e.uid ? 'UID ' + e.uid : ''].filter(Boolean).join(' · ') || undefined}",,"""treeitem""","""button""",,onClick,
+UI-224,Pages.tsx,77,45,button,,,,,,,,onClick,
+UI-225,Pages.tsx,118,90,input,,"""Cari dalam tabel""",,,,,"""Cari kode atau uraian…""",onChange,
+UI-226,Pages.tsx,119,33,select,,"""Filter kelompok""",,,,,,onChange,
+UI-227,Pages.tsx,120,52,input,,,,,,"""checkbox""",,onChange,
+UI-228,Pages.tsx,121,24,select,,"""Filter masalah harga""",,,,,,onChange,
+UI-229,Pages.tsx,122,52,input,,,,,,"""checkbox""",,onChange,
+UI-230,Pages.tsx,125,91,button,Sebelumnya,,,,,,,onClick,{halEfektif<=1}
+UI-231,Pages.tsx,125,270,button,Berikutnya,,,,,,,onClick,{halEfektif>=totalHalRab}
+UI-232,Pages.tsx,132,330,button,,{'Edit '+r.name},,,,,,onClick,{p.rates_locked}
+UI-233,Pages.tsx,133,541,button,Lihat,,,,,,,onClick,
+UI-234,Pages.tsx,138,703,button,Harga &amp; AHSP,,,,,,,onClick,
+UI-235,Pages.tsx,138,815,button,HSD,,,,,,,onClick,
+UI-236,Pages.tsx,139,442,button,Ekspor,,,,,,,onClick,
+UI-237,Pages.tsx,140,155,input,,,,,,,,onChange,
+UI-238,Pages.tsx,140,299,button,Simpan perubahan,,,,,,,,{busy||!draft.name?.trim()||!Object.keys(dataLabels).some(k=>draft[k]!==p[k])}
+UI-239,Pages.tsx,140,462,button,Riwayat revisi,,,,,"""button""",,onClick,
+UI-240,Pages.tsx,143,12,button,Buka proyek,,,,,,,onClick,
+UI-241,Pages.tsx,143,121,button,Sinkronkan,,,,,,,onClick,
+UI-242,Pages.tsx,143,209,button,Ringkasan,,,,,,,onClick,
+UI-243,Pages.tsx,144,31,button,Mode utama,,"""Kembali ke mode utama satu layar (tersimpan untuk sesi berikutnya)""","""mode-utama""",,"""button""",,onClick,
+UI-244,Pages.tsx,145,2,button,,,,,,,,onClick,
+UI-245,Pages.tsx,149,106,button,,,,,,,,onClick,
+UI-246,Pages.tsx,150,170,div,,,,,,,,onClick,
+UI-247,Pages.tsx,150,224,div,,,,,"""dialog""",,,onClick,
+UI-248,Pages.tsx,150,482,button,,"""Tutup""",,,,,,onClick,{busy}
+UI-249,Pages.tsx,150,627,p,Perubahan harga belum disimpan. ,,,,"""alert""",,,,
+UI-250,Pages.tsx,150,675,button,Buang perubahan,,,,,"""button""",,onClick,
+UI-251,Pages.tsx,150,767,button,Tetap mengedit,,,,,"""button""",,onClick,
+UI-252,Pages.tsx,151,800,button,HSD,,,,,,,onClick,
+UI-253,Pages.tsx,151,910,button,Buat suplemen,,,,,,,onClick,{p.rates_locked}
+UI-254,Pages.tsx,151,1446,input,,,,,,,,onChange,
+UI-255,Pages.tsx,151,1948,input,,,,,,,,onChange,
+UI-256,Pages.tsx,151,2685,p,Pratinjau tidak tersedia: — simpan dinonaktifkan sampai pratinjau berhasil.,,,,"""alert""",,,,
+UI-257,Pages.tsx,151,2812,p,Harga nol akan disimpan sebagai HSD aktif berharga nol dan ditandai di daftar harga.,,,,"""alert""",,,,
+UI-258,Pages.tsx,151,3085,button,Batal,,,,,"""button""",,onClick,{busy}
+UI-259,Pages.tsx,151,3200,button,Periksa dampak lalu simpan,,,,,,,,{!bolehSimpanHarga}
+UI-260,Pages.tsx,151,3299,button,"Ya, simpan dan hitung ulang",,,,,,,,{!bolehSimpanHarga||busy}
+UI-261,Pages.tsx,151,3402,button,Kembali,,,,,"""button""",,onClick,{busy}
+UI-262,QsAudit.tsx,373,9,button,Sembunyikan,,,,,"""button""",,onClick,
+UI-263,QsAudit.tsx,413,17,button,Pilih baris,,,,,"""button""",,onClick,
+UI-264,QsAudit.tsx,415,19,button,,,{c},,,"""button""",,onClick,
+UI-265,QuickTakeoff.tsx,142,29,select,,{label},,,,,,onChange,
+UI-266,QuickTakeoff.tsx,179,5,button,Aturan ukur,,,,,,,onClick,{sibuk}
+UI-267,QuickTakeoff.tsx,180,5,button,,,,,,,,onClick,{sibuk}
+UI-268,QuickTakeoff.tsx,182,16,button,Sesi terbaru,,,,,,,onClick,{sibuk}
+UI-269,QuickTakeoff.tsx,183,6,button,Buka data Revit…,,,,,,,onClick,{sibuk}
+UI-270,QuickTakeoff.tsx,184,6,button,Mode lanjutan,,,,,,,onClick,{sibuk}
+UI-271,QuickTakeoff.tsx,189,13,div,Baca ulang dan buang pilihan yang belum disimpan? ,,,,"""alert""",,,,
+UI-272,QuickTakeoff.tsx,189,99,button,Tetap di sini,,,,,,,onClick,
+UI-273,QuickTakeoff.tsx,189,176,button,Buang dan baca ulang,,,,,,,onClick,
+UI-274,QuickTakeoff.tsx,190,54,input,,,,,,"""checkbox""",,onChange,
+UI-275,QuickTakeoff.tsx,192,11,div,,,,,"""status""",,,,
+UI-276,QuickTakeoff.tsx,195,4,p,,,,,"""alert""",,,,
+UI-277,QuickTakeoff.tsx,197,4,button,Sesi terbaru,,,,,,,onClick,
+UI-278,QuickTakeoff.tsx,197,85,button,Buka data Revit…,,,,,,,onClick,
+UI-279,QuickTakeoff.tsx,197,163,button,Mode lanjutan,,,,,,,onClick,
+UI-280,QuickTakeoff.tsx,199,18,p,,,,,"""alert""",,,,
+UI-281,QuickTakeoff.tsx,200,11,section,    ,,,,"""status""",,,,
+UI-282,QuickTakeoff.tsx,203,4,button,Lihat RAB,,,,,,,onClick,
+UI-283,QuickTakeoff.tsx,203,77,button,Ambil lagi,,,,,,,onClick,
+UI-284,QuickTakeoff.tsx,207,36,button,Batal,,,,,,,onClick,{sibuk}
+UI-285,QuickTakeoff.tsx,208,5,button,Simpan ke RAB,,,,,,,onClick,{sibuk||!added.length||(demo&&!persetujuan)}
+UI-286,QuickTakeoff.tsx,218,117,button,,,,,,,,onClick,
+UI-287,QuickTakeoff.tsx,233,23,button,Bersihkan pilihan,,,,,,,onClick,{sibuk}
+UI-288,QuickTakeoff.tsx,234,6,button,Tinjau RAB,,,,,,,onClick,{sibuk||!ringkas.grup||!!dibangun.kesalahan.length||(demo&&!persetujuan)}
+UI-289,QuickTakeoff.tsx,237,34,div,"Gunakan format 100.000 atau 100000,50.",,,,"""alert""",,,,
+UI-290,QuickTakeoff.tsx,239,26,input,,"""Cari kelompok""",,,,,"""Misalnya keramik""",onChange,
+UI-291,QuickTakeoff.tsx,242,5,button,,,,,,,,onClick,
+UI-292,QuickTakeoff.tsx,248,14,button,Hapus filter,,,,,,,onClick,
+UI-293,QuickTakeoff.tsx,251,5,button,Utama ( ),,,,,,,onClick,
+UI-294,QuickTakeoff.tsx,252,5,button,Alternatif ( ),,,,,,,onClick,
+UI-295,QuickTakeoff.tsx,253,16,button,Dipilih ( ),,,,,,,onClick,
+UI-296,QuickTakeoff.tsx,254,32,button,Pilih semua utama yang aman,,,,,,,onClick,{sibuk||!terfilter.some(grupAmanUtama)}
+UI-297,QuickTakeoff.tsx,263,8,input,,,,,,"""checkbox""",,onChange,{g.linked||sibuk}
+UI-298,QuickTakeoff.tsx,272,51,select,  ,{'AHSP '+g.name},,,,,,onChange,{sibuk}
+UI-299,QuickTakeoff.tsx,276,66,input,,{'Harga '+g.name},,,,,"""Opsional""",onChange,{sibuk}
+UI-300,QuickTakeoff.tsx,277,34,input,,{'Cari padanan '+g.name},,,,,"""Kode atau uraian, mis. keramik lantai""",onChange,{sibuk}
+UI-301,QuickTakeoff.tsx,278,133,button,Cari,,,,,"""button""",,onClick,
+UI-302,QuickTakeoff.tsx,279,130,button,· ·,,,,,"""button""",,onClick,{sibuk}
+UI-303,QuickTakeoff.tsx,280,30,button,Kembali ke harga langsung,,,,,"""button""",,onClick,{sibuk}
+UI-304,QuickTakeoff.tsx,283,152,button,· ·,,,,,"""button""",,onClick,{sibuk}
+UI-305,QuickTakeoff.tsx,290,5,button,Sebelumnya,,,,,,,onClick,{halaman<=1}
+UI-306,QuickTakeoff.tsx,291,5,button,Berikutnya,,,,,,,onClick,{page.halaman>=page.totalHalaman}
+UI-307,RabDetail.tsx,451,9,div, ,"""Panel rincian item""",,,"""tablist""",,,onKeyDown,
+UI-308,RabDetail.tsx,453,13,button,,,,,"""tab""","""button""",,onClick,
+UI-309,RabDetail.tsx,462,17,p,,,,,"""alert""",,,,
+UI-310,RabDetail.tsx,466,13,p,Item aktif tersaring keluar oleh saringan grid. Seleksi tetap disimpan — hapus saringan (Reset saringan di grid) untuk melihatnya lagi.,,,,"""tabpanel""",,,,
+UI-311,RabDetail.tsx,469,13,p,Pilih item pada treegrid untuk melihat dan mengedit datanya. Saringan tidak mengubah data.,,,,"""tabpanel""",,,,
+UI-312,RabDetail.tsx,473,13,div, ,,,,"""tabpanel""",,,,
+UI-313,RabDetail.tsx,518,13,div,    ,,,,"""tabpanel""",,,,
+UI-314,RabDetail.tsx,525,19,button,Pilih,{`Pilih ${b.isSection ? 'bab' : 'item'} ${b.label}`},"""Buka item pertama pada kelompok ini di panel Data/Rincian""","""recap-pick""",,"""button""",,onClick,
+UI-315,RabDetail.tsx,533,13,div,       ,,,,"""tabpanel""",,,,
+UI-316,RabDetail.tsx,543,19,input,,,{bolehCode.ok ? 'Enter atau pindah fokus untuk menyimpan kode (harus unik)' : (bolehCode.reasons[0] || 'Kode hanya-baca')},,,,"""Kode pekerjaan""","onFocus,onChange",{!bolehCode.ok}
+UI-317,RabDetail.tsx,553,19,input,,,{bolehUnit.ok ? 'Enter atau pindah fokus untuk menyimpan satuan' : (bolehUnit.reasons[0] || 'Satuan hanya-baca')},,,,"""m2, m3, kg, ls""","onFocus,onChange",{!bolehUnit.ok}
+UI-318,RabDetail.tsx,563,19,input,,,{canEditItemFields ? 'Enter atau pindah fokus untuk menyimpan kelompok' : 'Kelompok hanya-baca: harga dikunci atau volume dilindungi'},,,,"""Kelompok/WBS pekerjaan""","onFocus,onChange",{!canEditItemFields}
+UI-319,RabDetail.tsx,572,19,input,,,{canEditItemFields ? 'Enter atau pindah fokus untuk menyimpan uraian' : 'Uraian hanya-baca: harga dikunci atau volume dilindungi'},,,,"""Uraian pekerjaan""","onFocus,onChange",{!canEditItemFields}
+UI-320,RabDetail.tsx,595,23,button,Harga AHSP…,,{canOpenAhsp ? 'Pilih AHSP untuk item ini (dialog Harga AHSP)' : 'Pemilih AHSP belum tersedia dari panel ini — gunakan halaman Harga & AHSP'},"""open-ahsp""",,"""button""",,onClick,{!canOpenAhsp}
+UI-321,RabDetail.tsx,596,23,button,Harga &amp; AHSP lama,,,"""open-harga-legacy""",,"""button""",,onClick,
+UI-322,RabDetail.tsx,602,23,input,,,{canEditItemFields ? 'Enter atau pindah fokus untuk menyimpan harga langsung' : 'Harga langsung hanya-baca: harga dikunci atau volume dilindungi'},,,,"""140.000""","onFocus,onChange",{!canEditItemFields}
+UI-323,RabDetail.tsx,630,13,div,             ,,,,"""tabpanel""",,,,
+UI-324,RabDetail.tsx,654,23,input,,,,,,,,"onFocus,onChange",
+UI-325,RabDetail.tsx,659,23,input,,,,,,,,"onFocus,onChange",
+UI-326,RabDetail.tsx,664,23,input,,,"""Enter atau pindah fokus untuk menyimpan sub-volume; Esc memulihkan""",,,,,"onFocus,onChange",
+UI-327,RabDetail.tsx,669,21,button,Hapus,{`Hapus rincian ${di + 1}`},{details.length <= 1 ? 'Minimal satu baris perincian dipertahankan (pola Editor lama)' : 'Hapus baris perincian ini (dapat diurungkan)'},"""delete-detail""",,"""button""",,onClick,{details.length <= 1}
+UI-328,RabDetail.tsx,709,13,div,   ,,,,"""tabpanel""",,,,
+UI-329,RabDetail.tsx,730,13,div,   ,,,,"""tabpanel""",,,,
+UI-330,RabDetail.tsx,749,13,button,'+ Baris perincian,,{!item ? 'Pilih item lebih dulu' : canEditDetails ? 'Tambah baris perincian volume pada item manual ini' : 'Item dilindungi/dari BBS: perincian manual tidak ditambah dari panel ini'},"""add-detail""",,"""button""",,onClick,{!item || !canEditDetails}
+UI-331,RabDetail.tsx,752,13,button,Duplikat item,,{!item ? 'Pilih item lebih dulu' : locked ? 'Harga dikunci: duplikasi dinonaktifkan' : 'Duplikat item aktif sebagai salinan manual (bacaan/BBS tidak digandakan)'},"""duplicate-item""",,"""button""",,onClick,{!item || locked}
+UI-332,RabDetail.tsx,755,13,button,Hapus item,,{!item ? 'Pilih item lebih dulu' : locked ? 'Harga dikunci: hapus dinonaktifkan' : 'Hapus item aktif (dapat diurungkan dengan Urung di ribbon)'},"""delete-item""",,"""button""",,onClick,{!item || locked}
+UI-333,RabDetail.tsx,759,15,button,Volume &amp; pemetaan,,"""Buka Volume & pemetaan lama untuk pekerjaan ini""","""open-volume""",,"""button""",,onClick,{!item}
+UI-334,RabDetail.tsx,761,13,button,Edit lama,,{item ? 'Buka editor lama (Editor) untuk item ini' : 'Pilih item lebih dulu'},"""open-edit-legacy""",,"""button""",,onClick,{!item}
+UI-335,RabDetail.tsx,778,17,div, ,{`Batang subtotal ${rootMode ? 'per bab' : 'per anak bab'}`},,,"""group""",,,,
+UI-336,RabDetail.tsx,786,25,button, ,{`Pilih ${b.isSection ? 'bab' : 'item'} ${b.title}`},{`${b.title} — klik untuk membuka item pertamanya`},,,"""button""",,onClick,
+UI-337,RabDetail.tsx,816,13,div, ,{`Batang Jumlah per item ${chart.ctx}`},,,"""group""",,,,
+UI-338,RabDetail.tsx,825,21,button, ,{`Pilih item ${title}`},{title},,,"""button""",,onClick,
+UI-339,RabGrid.tsx,616,7,input,,{(field === 'name' ? 'Uraian' : field === 'qty' ? 'Volume' : 'Harga satuan') + ' ' + String(entry.item?.code ?? entry.key)},{field === 'name' ? String(entry.item?.name ?? '') : undefined},,,"""text""",,"onFocus,onChange,onBlur,onKeyDown",
+UI-340,RabGrid.tsx,643,7,tr,         ,,"{[String(item?.code ?? ''), String(item?.name ?? ''), String(item?.group ?? '')].filter(Boolean).join(' — ') || undefined}",,,,,onClick,
+UI-341,RabGrid.tsx,689,7,tr,         ,{'Bab ' + (caption ? caption + ' ' : '') + node.segment},{node.path === NO_GROUP ? '(Tanpa kelompok)' : node.path},,,,,"onKeyDown,onClick",
+UI-342,RabGrid.tsx,708,13,button, ,{(expanded ? 'Tutup ' : 'Buka ') + node.segment},{(expanded ? 'Tutup ' : 'Buka ') + node.path},,,"""button""",,onClick,
+UI-343,RabGrid.tsx,751,11,input,,"""Cari dan saring daftar kuantitas""",,,,"""search""","""Cari kode / uraian / satuan …""","onChange,onKeyDown",
+UI-344,RabGrid.tsx,762,13,button, ,"""Reset saringan""","""Bersihkan saringan tanpa mengubah seleksi; fokus kembali ke item terpilih""",,,"""button""",,onClick,
+UI-345,RabGrid.tsx,773,22,div,,,,,"""alert""",,,,
+UI-346,RabGrid.tsx,777,9,p,Tidak ada hasil yang cocok dengan saringan . Tekan Reset saringan untuk menampilkan semua — seleksi tidak berubah.,,,,"""status""",,,,
+UI-347,RabGrid.tsx,797,17,tr,         ,"""Daftar kuantitas — total RAB""","""Total akar dari hitungan proyek — klik untuk konteks total pada panel""",,,,,"onKeyDown,onClick",
+UI-348,RabGrid.tsx,829,11,button,Awal,,"""Halaman pertama""",,,"""button""",,onClick,{pg.page <= 1}
+UI-349,RabGrid.tsx,830,11,button,Sebelumnya,,"""Halaman sebelumnya""",,,"""button""",,onClick,{pg.page <= 1}
+UI-350,RabGrid.tsx,832,11,button,Berikutnya,,"""Halaman berikutnya""",,,"""button""",,onClick,{pg.page >= pg.totalPages}
+UI-351,RabGrid.tsx,833,11,button,Akhir,,"""Halaman terakhir""",,,"""button""",,onClick,{pg.page >= pg.totalPages}
+UI-352,RabInput.tsx,433,7,div,   ,,,,"""dialog""",,,,
+UI-353,RabInput.tsx,435,38,p,Pilih item di grid dulu — AHSP diterapkan ke item aktif. Dialog ini tidak mengubah data apa pun.,,,,"""alert""",,,,
+UI-354,RabInput.tsx,436,41,button,Tutup,,,,,"""button""",,onClick,
+UI-355,RabInput.tsx,441,5,div,   ,,,,"""dialog""",,,,
+UI-356,RabInput.tsx,452,11,input,,"""Saring AHSP berdasarkan kode, uraian, atau sinonim""",,,,"""search""","""Saring kode / uraian / sinonim, lalu ↑ ↓ dan Enter …""","onChange,onKeyDown",
+UI-357,RabInput.tsx,463,11,div,   ,"""Daftar AHSP""",,,"""listbox""",,,,
+UI-358,RabInput.tsx,469,17,button,    ,,{row.compatible ? String(a.code) : `Satuan beda: AHSP ${a.unit || '—'} vs item ${itemUnit || '—'}`},,"""option""","""button""",,"onMouseEnter,onClick",
+UI-359,RabInput.tsx,483,11,p, ,,,,"""status""",,,,
+UI-360,RabInput.tsx,486,19,p,,,,,"""alert""",,,,
+UI-361,RabInput.tsx,503,51,p,Komponen hilang: — harga di atas belum lengkap.,,,,"""alert""",,,,
+UI-362,RabInput.tsx,511,9,button,Batal (Esc),,,,,"""button""",,onClick,
+UI-363,RabInput.tsx,512,9,button, ,,,"""ahsp-apply""",,"""button""",,onClick,{!aktif || !aktif.compatible || terkunci || applying}
+UI-364,RabInput.tsx,549,5,div,   ,,,,"""dialog""",,,,
+UI-365,RabInput.tsx,561,9,textarea,,"""Kotak tempel data Excel""",,,,,{'Tempel baris Excel di sini (Ctrl+V)…\nPembersihan lahan\tm2\t120\t15.000'},"onChange,onKeyDown",
+UI-366,RabInput.tsx,572,11,button,Isi contoh uji 20 baris,,"""Isi kotak tempel dengan 20 baris contoh uji lokal""",,,"""button""",,onClick,
+UI-367,RabInput.tsx,573,11,button,Salin contoh,,"""Salin contoh uji ke papan klip""",,,"""button""",,onClick,
+UI-368,RabInput.tsx,574,11,span,,,,,"""status""",,,,
+UI-369,RabInput.tsx,576,40,p,,,,,"""alert""",,,,
+UI-370,RabInput.tsx,577,17,p,,,,,"""status""",,,,
+UI-371,RabInput.tsx,578,9,div, ,,,,"""status""",,,,
+UI-372,RabInput.tsx,612,9,button,Batal — jangan terapkan (Esc),,,,,"""button""",,onClick,
+UI-373,RabInput.tsx,613,9,button, ,,,"""paste-apply""",,"""button""",,onClick,{!result.canApply || applying}
+UI-374,RabModel.tsx,673,9,div,  ,,,,"""status""",,,,
+UI-375,RabModel.tsx,681,9,div,      ,,,,"""status""",,,,
+UI-376,RabModel.tsx,695,11,button,Muat ulang model,,,"""reload-model""",,"""button""",,onClick,{memuat}
+UI-377,RabModel.tsx,704,9,div,  ,,,,"""status""",,,,
+UI-378,RabModel.tsx,709,11,button,Tampil semua,,,,,"""button""",,onClick,
+UI-379,RabModel.tsx,755,9,div,         ,"""Perintah tampilan model""",,,"""toolbar""",,,,
+UI-380,RabModel.tsx,756,11,button,−,"""Perkecil tampilan model""",{zoom <= 0.4 ? 'Zoom sudah minimum (40%)' : 'Perkecil tampilan model'},"""zoom-out""",,"""button""",,onClick,{zoom <= 0.4 || !eksternalSiap}
+UI-381,RabModel.tsx,767,11,button,'+,"""Perbesar tampilan model""",{zoom >= 3 ? 'Zoom sudah maksimum (300%)' : 'Perbesar tampilan model'},"""zoom-in""",,"""button""",,onClick,{zoom >= 3 || !eksternalSiap}
+UI-382,RabModel.tsx,778,11,button,Atur sudut,,"{eksternalSiap ? 'Kembalikan sudut, zoom, dan geser ke awal' : 'Reset pandangan aktif setelah snapshot eksternal cocok termuat'}","""reset-view""",,"""button""",,onClick,{!eksternalSiap}
+UI-383,RabModel.tsx,788,11,button,Isolasi,,{sorot ? 'Tampilkan hanya elemen terpilih pada viewer (pohon tetap penuh)' : 'Isolasi butuh elemen terpilih dari snapshot eksternal'},"""isolate""",,"""button""",,onClick,{!sorot}
+UI-384,RabModel.tsx,802,11,button,Tampil semua,,"""Tampilkan semua objek dan hapus saringan pohon""","""show-all""",,"""button""",,onClick,
+UI-385,RabModel.tsx,805,11,button, ,,"""Muat ulang snapshot RVT eksternal sekarang termuat dan validasi lagi model/jalur/stamp-nya""","""reload-model""",,"""button""",,onClick,{memuat}
+UI-386,RabModel.tsx,815,11,button, ,,{alasanSorotRevit},"""highlight-revit""",,"""button""",,onClick,{!sorotRevitAktif}
+UI-387,RabModel.tsx,825,11,button, ,,{               eksternalSiap                 ? 'Baca elemen terpilih saat ini di Revit lewat sesi konektor; hanya diterapkan bila satu identitas unik pada snapshot tampil (model/stamp harus sama)'                 : 'Butuh snapshot RVT eksternal yang cocok termuat lebih dulu (tombol Muat ulang model)'             },"""selection-revit""",,"""button""",,onClick,{!eksternalSiap || pilihanRevitSibuk}
+UI-388,RabModel.tsx,839,11,button,Revisi dimensi,,{alasanRevisi},"""revision""",,"""button""",,onClick,{!tombolRevisiAktif}
+UI-389,RabModel.tsx,861,7,p, ,,,,"""status""",,,,
+UI-390,RabModel.tsx,866,9,p,Stamp snapshot ( ) berbeda dari sinkron terakhir proyek ( ) —           angka RAB belum tentu memakai pengukuran ini sampai disinkronkan lewat Volume &amp; pemetaan.,,,,"""status""",,,,
+UI-391,RabModel.tsx,872,9,p,Peringatan backend: ,,,,"""status""",,,,
+UI-392,RabModel.tsx,882,15,button,×,"""Hapus saringan pohon""",,,,"""button""",,onClick,
+UI-393,RabModel.tsx,916,13,p, ,,,,"""status""",,,,
+UI-394,RabModel.tsx,934,9,div, ,,,,,,,onClick,
+UI-395,RabModel.tsx,940,11,form,        ,,,,"""dialog""",,,"onSubmit,onKeyDown",
+UI-396,RabModel.tsx,958,15,button,×,"""Tutup pratinjau revisi""",,,,"""button""",,onClick,
+UI-397,RabModel.tsx,977,17,select,   ,"""Dimensi yang direvisi""",,,,,,onChange,
+UI-398,RabModel.tsx,989,17,input,,,,,,"""text""","""0,60""",onChange,
+UI-399,RabModel.tsx,1005,15,p,"Nilai tidak valid — contoh: 0,60. Pratinjau dan pengiriman nonaktif.",,,,"""alert""",,,,
+UI-400,RabModel.tsx,1009,15,p, ,,,,"""alert""",,,,
+UI-401,RabModel.tsx,1068,15,p,Nilai baru sama dengan dimensi tersimpan — tidak ada perubahan (no-op). Pengiriman nonaktif.,,,,"""status""",,,,
+UI-402,RabModel.tsx,1073,15,p,Harga terkunci (rates_locked): revisi tidak dapat dikirim. Buka kunci harga di Harga &amp; AHSP                 lebih dulu — pratinjau di atas tetap dapat dibaca.,,,,"""alert""",,,,
+UI-403,RabModel.tsx,1080,15,button,Batal — jangan ubah (Esc),,,,,"""button""",,onClick,
+UI-404,RabModel.tsx,1087,15,button,Kirim ke pratinjau SHELL,,{                   revisiBolehKirim                     ? 'Kirim ke pratinjau resmi SHELL/EDIT'                     : revisiNoop                       ? 'Tidak ada perubahan (no-op)'                       : ratesLocked                         ? 'Harga terkunci — revisi tidak dapat dikirim'                         : 'Lengkapi nilai yang valid lebih dulu'                 },,,"""submit""",,,{!revisiBolehKirim}
+UI-405,RabViewer.tsx,211,9,div,Terpilih:    ,,,,"""status""",,,,
+UI-406,RabViewer.tsx,226,7,svg,    ,"{`${labelMode}: ${urai.elemen.length} elemen. Seret untuk memutar, roda untuk memperbesar, klik garis untuk memilih.`}",,,"""img""",,,"onPointerDown,onPointerMove,onPointerUp,onPointerLeave",
+UI-407,RabViewer.tsx,243,11,path, ,,,,,,,onClick,
+UI-408,RabViewer.tsx,362,5,div,  ,"""Viewer model. Seret untuk memutar, roda mouse untuk zoom, Alt+seret atau tombol panah untuk menggeser, klik garis objek untuk memilih.""","""Alt+seret = geser · Panah = geser (saat fokus) · +/− = zoom""",,"""group""",,,"onPointerDownCapture,onPointerMoveCapture,onPointerUpCapture,onPointerCancelCapture,onKeyDown",
+UI-409,RabWorkspace.tsx,475,7,div,     ,"""Ribbon RAB utama""",,,"""toolbar""",,,,
+UI-410,RabWorkspace.tsx,477,11,button,Urung,,{hist.canUndo ? 'Urung (Ctrl+Z)' : 'Tidak ada yang dapat diurungkan'},"""undo""",,"""button""",,onClick,{!hist.canUndo}
+UI-411,RabWorkspace.tsx,478,11,button,Ulangi,,{hist.canRedo ? 'Ulangi (Ctrl+Shift+Z)' : 'Tidak ada yang dapat diulangi'},"""redo""",,"""button""",,onClick,{!hist.canRedo}
+UI-412,RabWorkspace.tsx,481,11,button,Tambah subbab,,"""Tambah subbab pada bab/kelompok aktif (nama diusulkan, dapat diubah; Ctrl+Shift+B di grid juga menargetkan bab aktif)""","""add-section""",,"""button""",,onClick,
+UI-413,RabWorkspace.tsx,482,11,button,Item,,{targetGroupAktif() ? `Tambah item di ${targetGroupAktif()} (Ctrl+Enter)` : 'Tambah item di akar (tanpa kelompok)'},"""add-item""",,"""button""",,onClick,{pickedGroup === null && !selection.sectionPath}
+UI-414,RabWorkspace.tsx,483,11,button,Duplikat,,{selection.itemKey ? 'Duplikat item aktif (Ctrl+D)' : 'Pilih item lebih dulu'},"""duplicate""",,"""button""",,onClick,{!selection.itemKey}
+UI-415,RabWorkspace.tsx,484,11,button,Duplikat ke grup,,{selItem ? `Salin item aktif sebagai item manual baru di kelompok aktif (${targetGroupAktif() || 'akar/tanpa kelompok'}) — bacaan/BBS tidak digandakan` : 'Pilih item sumber lebih dulu'},"""duplicate-to-group""",,"""button""",,onClick,{!selItem}
+UI-416,RabWorkspace.tsx,485,11,button,Total RAB,,"""Tampilkan total akar pada panel detail (dari hitungan mesin)""","""root-total""",,"""button""",,onClick,
+UI-417,RabWorkspace.tsx,488,11,button,Harga AHSP,,{selection.itemKey ? 'Harga AHSP item aktif (F2)' : 'Pilih item lebih dulu'},"""ahsp""",,"""button""",,onClick,{!selection.itemKey}
+UI-418,RabWorkspace.tsx,489,11,button,Tempel Excel,,"""Tempel Excel batch ke kelompok aktif (Ctrl+Shift+E)""","""paste""",,"""button""",,onClick,
+UI-419,RabWorkspace.tsx,490,11,button,Simpan,,"""Simpan proyek .tre3 (save lama)""","""save""",,"""button""",,onClick,{saving}
+UI-420,RabWorkspace.tsx,493,11,button,Cari,,"""Cari (Ctrl+F)""","""search""",,"""button""",,onClick,
+UI-421,RabWorkspace.tsx,494,11,button,Audit kuantitas,,,"""audit""",,"""button""",,onClick,
+UI-422,RabWorkspace.tsx,495,11,button,Cakupan,,,"""cakupan""",,"""button""",,onClick,
+UI-423,RabWorkspace.tsx,496,11,button,Panel model,,,"""model-toggle""",,"""button""",,onClick,
+UI-424,RabWorkspace.tsx,499,11,button,Harga lama,,,,,"""button""",,onClick,
+UI-425,RabWorkspace.tsx,500,11,button,Pemetaan Revit,,{selItem ? 'Pemetaan Revit item aktif' : 'Pilih item lebih dulu'},,,"""button""",,onClick,{!selItem}
+UI-426,RabWorkspace.tsx,501,11,button,Edit lama,,{selItem ? 'Editor lama item aktif' : 'Pilih item lebih dulu'},,,"""button""",,onClick,{!selItem}
+UI-427,RabWorkspace.tsx,502,11,button,Jadwal,,,,,"""button""",,onClick,
+UI-428,RabWorkspace.tsx,503,11,button,Dokumen/Ekspor,,,,,"""button""",,onClick,
+UI-429,RabWorkspace.tsx,504,11,button,Daftar proyek,,"""Daftar proyek (halaman lama)""","""daftar-proyek""",,"""button""",,onClick,
+UI-430,RabWorkspace.tsx,505,11,button,Integrasi Revit,,"""Integrasi Revit (halaman lama)""","""integrasi-revit""",,"""button""",,onClick,
+UI-431,RabWorkspace.tsx,506,11,button,Mode lama,,,"""legacy-mode""",,"""button""",,onClick,
+UI-432,RabWorkspace.tsx,511,9,div, ,,,,,,,onClick,
+UI-433,RabWorkspace.tsx,540,11,div,,"""Geser pembagi panel: lebar daftar kuantitas terhadap panel model""","""Geser untuk mengubah lebar panel model (Panah kiri/kanan; klik dua kali untuk reset 61/39)""",,"""separator""",,,"onPointerDown,onKeyDown,onDoubleClick",
+UI-434,RabWorkspace.tsx,560,9,div, ,{addDialog === 'section' ? 'Tambah bab' : 'Tambah item'},,,"""dialog""",,,,
+UI-435,RabWorkspace.tsx,567,15,button,,"""Tutup""",,,,"""button""",,onClick,
+UI-436,RabWorkspace.tsx,571,68,input,,,,,,,,onChange,
+UI-437,RabWorkspace.tsx,576,33,input,,,,,,,"""Otomatis bila dikosongkan""",onChange,
+UI-438,RabWorkspace.tsx,577,30,input,,,,,,,,onChange,
+UI-439,RabWorkspace.tsx,578,30,input,,,,,,,,onChange,
+UI-440,RabWorkspace.tsx,579,43,input,,,,,,,,onChange,
+UI-441,RabWorkspace.tsx,584,15,button,Batal (Esc),,,,,"""button""",,onClick,
+UI-442,RabWorkspace.tsx,585,15,button,,,,,,"""submit""",,,{addDialog === 'section' ? !secForm.summary.trim() : (!itemForm.name.trim() || !itemForm.unit.trim())}
+UI-443,RabWorkspace.tsx,592,9,div, ,"""Pratinjau revisi model""",,,"""dialog""",,,,
+UI-444,RabWorkspace.tsx,596,15,button,,"""Tutup pratinjau""",,,,"""button""",,onClick,
+UI-445,RabWorkspace.tsx,599,58,p,,,,,"""status""",,,,
+UI-446,RabWorkspace.tsx,608,15,button,Tutup (Esc),,,,,"""button""",,onClick,
+UI-447,RabWorkspace.tsx,609,15,button,Buka di Volume &amp; pemetaan,,,,,"""button""",,onClick,{!affectedPreview.list.length}
+UI-448,RabWorkspace.tsx,620,9,span,  ,,,,"""status""",,,,
+UI-449,RabWorkspace.tsx,625,21,span,,,,,"""alert""",,,,
+UI-450,RabWorkspace.tsx,628,11,button,Urung,,{hist.canUndo ? 'Urung (Ctrl+Z)' : 'Tidak ada yang dapat diurungkan'},,,"""button""",,onClick,{!hist.canUndo}
+UI-451,RabWorkspace.tsx,629,11,button,Ulangi,,{hist.canRedo ? 'Ulangi (Ctrl+Shift+Z)' : 'Tidak ada yang dapat diulangi'},,,"""button""",,onClick,{!hist.canRedo}
+UI-452,RabWorkspace.tsx,630,11,button,Mode lama,,,"""legacy-mode""",,"""button""",,onClick,
+UI-453,RevitSchedule.tsx,104,24,input,,,,,,,"""Tipe, famili, ID…""",onChange,
+UI-454,RevitSchedule.tsx,105,112,select,,,,,,,,onChange,
+UI-455,RevitSchedule.tsx,106,4,button,Hapus filter,,,,,,,onClick,
+UI-456,RevitSchedule.tsx,112,6,button,,,,,,"""button""",,onClick,
+UI-457,RevitSchedule.tsx,114,14,p,Sumber model: · baris mentah,,,,"""status""",,,,
+UI-458,RevitSchedule.tsx,115,6,p,"Sumber model: baris pengukuran sesi/petik saat ini ( baris). Judul, ID model, lingkup, dan waktu tidak diteruskan pemanggil ke panel ini — tidak ada proyek/model yang dihubungkan otomatis.",,,,"""status""",,,,
+UI-459,RevitSchedule.tsx,116,18,p,,,,,"""alert""",,,,
+UI-460,RevitSchedule.tsx,119,68,button,,,,,,"""button""",,onClick,
+UI-461,RevitSchedule.tsx,123,65,button,,,,,,"""button""",,onClick,
+UI-462,RevitSchedule.tsx,126,25,p,"Geometri tidak tersedia pada data yang diteruskan ke panel ini (baris schedule tidak memuat edges/dimensions), jadi pratinjau spasial tidak digambar dari tebakan. Teruskan baris snapshot mentah lewat prop snapshotRows agar Viewer dapat membaca edges.",,,,"""status""",,,,
+UI-463,RevitSchedule.tsx,127,39,p,Elemen tidak memiliki edges pada baris mentah yang cocok . Geometri tidak ditampilkan untuk elemen ini.,,,,"""status""",,,,
+UI-464,RevitSchedule.tsx,128,9,p,ruas edges pada baris mentah elemen terpilih.,,,,"""status""",,,,
+UI-465,RevitSchedule.tsx,132,79,button,,,,,,"""button""",,onClick,
+UI-466,RevitSchedule.tsx,137,169,button,Unduh CSV pilihan ( ),,,,,,,onClick,{!pilih.size}
+UI-467,RevitSchedule.tsx,139,5,select, ,,,,,,,onChange,{itemize}
+UI-468,RevitSchedule.tsx,142,11,input,,,,,,"""checkbox""",,onChange,
+UI-469,RevitSchedule.tsx,143,11,input,,,,,,"""checkbox""",,onChange,
+UI-470,RevitSchedule.tsx,144,23,select,,"""Kolom hitung""",,,,,,onChange,
+UI-471,RevitSchedule.tsx,145,4,button,Pilih hasil filter,,,,,,,onClick,{!items.length}
+UI-472,RevitSchedule.tsx,146,4,button,Bersihkan pilihan,,,,,,,onClick,{!pilih.size}
+UI-473,RevitSchedule.tsx,148,4,button,Gunakan pilihan ke RAB,,,,,,,onClick,{!pilih.size}
+UI-474,RevitSchedule.tsx,151,127,input,,,,,,"""checkbox""",,onChange,
+UI-475,RevitSchedule.tsx,152,48,div,Pilihan sebagian ( elemen) tidak dikirim karena ada baris terpilih tanpa kunci server/kelompok yang valid. Periksa pilihan atau bersihkan pilihan — subset yang valid dikirim persis per kunci baris tanpa melebar ke kelompok penuh.,,,,"""alert""",,,,
+UI-476,RevitSchedule.tsx,154,20,div,pengukuran belum memiliki nilai. Subtotal hanya mencakup angka yang tersedia. Buka baris bertanda Periksa untuk melihat penyebabnya.,,,,"""status""",,,,
+UI-477,RevitSchedule.tsx,157,101,button,,,,,,,,onClick,
+UI-478,RevitSchedule.tsx,159,5,tr,,,,,,,,onClick,
+UI-479,RevitSchedule.tsx,159,244,button,,,,,,,,,
+UI-480,RevitSchedule.tsx,162,35,p,"Pilihan pada tampilan ini adalah sebagian dari kelompok penuh. Yang tercentang dikirim persis sebagai subset per kunci baris ke kartu RAB (ditinjau di Tinjau RAB), tidak melebar ke kelompok penuh. Centang seluruh elemen kelompok untuk mengirim kelompok penuh.",,,,"""status""",,,,
+UI-481,RevitSchedule.tsx,163,92,div,  ,,,,,,,onClick,
+UI-482,RevitSchedule.tsx,164,34,input,,{'Pilih elemen '+r.id+' '+(fields[r.method]||r.method)},,,,"""checkbox""",,onChange,
+UI-483,RevitSchedule.tsx,173,27,button,Gunakan kelompok ini ke RAB ·,,,,,,,onClick,
+UI-484,RevitSchedule.tsx,175,46,button,Gunakan subset elemen ini ke RAB ·,,,,,,,onClick,
+UI-485,RevitSchedule.tsx,184,27,button,Sebelumnya,,,,,,,onClick,{!idx}
+UI-486,RevitSchedule.tsx,184,167,button,Berikutnya,,,,,,,onClick,{from+limit>=items.length}
+UI-487,RuleDesk.tsx,101,31,select, ,{label},,,,,,onChange,
+UI-488,RuleDesk.tsx,109,7,button,Tutup,,,,,"""button""",,onClick,
+UI-489,RuleDesk.tsx,116,27,input,,"""Nama preset""",,,,,"""Mis. Lantai keramik m2""",onChange,
+UI-490,RuleDesk.tsx,117,9,button,Simpan preset,,,,,"""button""",,onClick,{sibuk}
+UI-491,RuleDesk.tsx,121,15,button,Pakai,,,,,"""button""",,onClick,{sibuk}
+UI-492,RuleDesk.tsx,121,121,button,Hapus,,,,,"""button""",,onClick,{sibuk}
+UI-493,RuleDesk.tsx,127,9,p,"Belum ada kelompok dari Revit. Ambil data dahulu (Sesi terbaru / Buka data Revit), baru aturan dapat dipilih dari data nyata.",,,,"""alert""",,,,
+UI-494,RuleDesk.tsx,141,49,select,  ,"""Metode dan satuan""",,,,,,onChange,
+UI-495,RuleDesk.tsx,152,31,select, ,"""Jenis harga""",,,,,,onChange,
+UI-496,RuleDesk.tsx,155,50,select,  ,"""Kode AHSP""",,,,,,onChange,
+UI-497,RuleDesk.tsx,159,77,input,,"""Harga langsung""",,,,,"""Isi ulang tiap pemakaian""",onChange,
+UI-498,RuleDesk.tsx,168,30,select,  ,"""Tujuan kelompok WBS""",,,,,,onChange,
+UI-499,RuleDesk.tsx,180,43,p,,,,,"""alert""",,,,
+UI-500,RuleDesk.tsx,196,39,input,,,,,,"""checkbox""",,onChange,{!penilaian.cocok.length || !!penilaian.kesalahan.length}
+UI-501,RuleDesk.tsx,197,11,button,Terapkan ke pilihan,,,,,"""button""",,onClick,{sibuk || !setuju || !penilaian.cocok.length || !!penilaian.kesalahan.length}
+UI-502,RuleDesk.tsx,200,15,p,,,,,"""status""",,,,
+UI-503,Schedule.tsx,39,82,input,,,,,,"""number""",,onChange,
+UI-504,Schedule.tsx,41,93,button,,,,,,"""button""",,onClick,
+UI-505,Schedule.tsx,43,34,select,,,,,,,,onChange,
+UI-506,Schedule.tsx,46,2,button,Bagi rata,,,,,"""button""",,onClick,{!validWeek(start)||!validWeek(duration)||start+duration>521||!(target>0)}
+UI-507,Schedule.tsx,47,2,button,'+ Minggu,,,,,"""button""",,onClick,{alloc.length>=520}
+UI-508,Schedule.tsx,48,2,button,Hapus minggu terakhir,,,,,"""button""",,onClick,{!alloc.length}
+UI-509,Schedule.tsx,50,47,input,,,,,,,,onChange,
+UI-510,Schedule.tsx,51,30,button,Simpan alokasi,,,,,,,onClick,{!ready}
+UI-511,Schedule.tsx,52,2,button,Pulihkan alokasi,,,,,,,onClick,
+UI-512,Schedule.tsx,56,51,input,,,,,,,,onChange,
+UI-513,Schedule.tsx,57,2,button,Tetapkan baseline,,,,,,,onClick,{!label.trim()||!p.reviewer.trim()||missing>0||c.issues.length>0||!p.items.length}
+UI-514,Schedule.tsx,60,70,select,,,,,,,,onChange,
+UI-515,Schedule.tsx,62,91,input,,,,,,,,onChange,
+UI-516,Schedule.tsx,63,22,input,,,,,,,"""Nomor berita acara""",onChange,
+UI-517,Schedule.tsx,64,19,input,,,,,,,,onChange,
+UI-518,Schedule.tsx,65,2,button,Simpan opname,,,,,,,onClick,{!validWeek(week)||duplicated||!qtyOk(num(amount))||num(amount)>remain+1e-7||!note.trim()||!reviewer.trim()}
+UI-519,Sheet.tsx,109,2,input,,"""Lompat ke sel""","""Ketik nomor baris atau alamat seperti B125, lalu Enter""",,,,"""A1""","onChange,onFocus,onKeyDown",
+UI-520,Sheet.tsx,111,2,span,,,,,"""status""",,,,
+UI-521,Sheet.tsx,112,2,button,,,"""Atur tinggi baris""",,,"""button""",,onClick,
+UI-522,Sheet.tsx,113,2,button,,"""Baris pertama""","""Baris pertama""",,,"""button""",,onClick,
+UI-523,Sheet.tsx,114,2,button,,"""Baris terakhir""","""Baris terakhir""",,,"""button""",,onClick,
+UI-524,Sheet.tsx,115,2,button,,{full?'Tutup layar penuh':'Layar penuh'},,,,"""button""",,onClick,
+UI-525,Sheet.tsx,117,2,div, ,,,,,,,"onKeyDown,onCopy,onClick",
+UI-526,Tools.tsx,16,18,p,,,,,"""alert""",,,,
+UI-527,Tools.tsx,16,81,div,,"""Konfirmasi cetak jilid""",,,"""group""",,,,
+UI-528,Tools.tsx,16,1039,button,Buka pemeriksaan,,,,,"""button""",,onClick,{busy}
+UI-529,Tools.tsx,16,1172,button,Batal,,,,,"""button""",,onClick,{busy}
+UI-530,Tools.tsx,16,1319,button,,,,,,"""button""",,onClick,{busy}
+UI-531,Tools.tsx,16,1535,select,,"""Ukuran kertas cetak""",,,,,,onChange,
+UI-532,Tools.tsx,16,1701,button,Pilih tersedia,,,,,,,onClick,
+UI-533,Tools.tsx,16,1808,button,Kosongkan,,,,,,,onClick,
+UI-534,Tools.tsx,16,1872,button,,,,,,,,onClick,{busy||!order.length}
+UI-535,Tools.tsx,16,2134,input,,,,,,"""checkbox""",,onChange,{!!why}
+UI-536,Tools.tsx,16,2423,button,↑,,,,,,,onClick,{!i}
+UI-537,Tools.tsx,16,2497,button,↓,,,,,,,onClick,{i===order.length-1}
+UI-538,Tools.tsx,22,242,button,Buka salinan,,,,,,,onClick,
+UI-539,Tools.tsx,28,93,button,Kembali,,,,,,,onClick,
+UI-540,Tools.tsx,29,64,button,,,,,,,,onClick,
+UI-541,Tools.tsx,30,133,button,,,,,,,,onClick,
+UI-542,Tools.tsx,30,272,button,Data proyek,,,,,,,onClick,
+UI-543,Tools.tsx,31,15,button,Tabel harga dasar,,,,,,,onClick,
+UI-544,Tools.tsx,31,86,button,Ubah analisis,,,,,,,onClick,
+UI-545,Tools.tsx,39,37,div,,,,,"""note""",,,,
+UI-546,Tools.tsx,39,288,button,Proyek kosong untuk Revit,,,,,"""button""",,onClick,
+UI-547,Volume.tsx,32,96,input,,{label+' '+(i+1)},,,,,{label},onChange,
+UI-548,Volume.tsx,33,2,button,Hapus,,,,,"""button""",,onClick,{lines.length===1}
+UI-549,Volume.tsx,35,24,button,'+ Rincian,,,,,"""button""",,onClick,
+UI-550,Volume.tsx,37,2,button,Simpan volume,,,,,,,,{!(total>0&&Number.isFinite(total))}
+UI-551,Volume.tsx,37,102,button,Batal,,,,,"""button""",,onClick,
+UI-552,Volume.tsx,149,24,button,← Lembar volume,,,,,,,onClick,
+UI-553,Volume.tsx,159,30,button,Ambil dari Revit,,,,,,,onClick,{edit}
+UI-554,Volume.tsx,159,152,button,,,,,,,,onClick,{edit||panelBusy}
+UI-555,Volume.tsx,159,377,button,Sinkronkan,,,,,,,onClick,{edit}
+UI-556,Volume.tsx,160,2,button,Manual,,,,,,,onClick,{edit||p.rates_locked}
+UI-557,Volume.tsx,161,2,button,Dari Revit,,,,,,,onClick,{edit||p.rates_locked}
+UI-558,Volume.tsx,162,212,p,Memuat snapshot sesi…,,,,"""status""",,,,
+UI-559,Volume.tsx,162,268,p,,,,,"""alert""",,,,
+UI-560,Volume.tsx,165,28,input,,"""Cari volume""",,,,"""search""","""Cari WBS, uraian, ID Revit…""","onChange,onCompositionStart,onCompositionEnd",
+UI-561,Volume.tsx,166,2,select,,"""Kelompok pekerjaan""",,,,,,onChange,
+UI-562,Volume.tsx,167,2,select,,"""Sumber volume""",,,,,,onChange,
+UI-563,Volume.tsx,168,2,button,,,,,,,,onClick,
+UI-564,Volume.tsx,169,2,button,Edit pekerjaan,,,,,,,onClick,
+UI-565,Volume.tsx,170,52,button,Hapus filter,,,,,,,onClick,
+UI-566,Volume.tsx,175,149,button,Simpan keputusan,,,,,,,onClick,{busy}
+UI-567,Volume.tsx,175,353,button,Batal,,,,,,,onClick,
+UI-568,Volume.tsx,177,44,input,,"""Kelompok tujuan""",,,,,"""Pilih atau ketik kelompok baru""",onChange,
+UI-569,Volume.tsx,178,2,button,Pindahkan,,,,,,,onClick,{!dest.trim()}
+UI-570,Volume.tsx,179,67,button,Naik,,,,,,,onClick,{selected.every(i=>i<selected.length)}
+UI-571,Volume.tsx,179,196,button,Turun,,,,,,,onClick,{selected.every(i=>i>=items.length-selected.length)}
+UI-572,Volume.tsx,180,2,button,Batal,,,,,,,onClick,
+UI-573,Volume.tsx,181,47,input,,"""Pilih semua hasil""",,,,"""checkbox""",,onChange,{edit||busy||p.rates_locked||!shown.length}
+UI-574,Volume.tsx,187,6,input,,{'Pilih '+x.code},,,,"""checkbox""",,onChange,{edit||busy||p.rates_locked}
+UI-575,Volume.tsx,188,46,button,,,,,,,,onClick,
+UI-576,Volume.tsx,189,15,button,,{'Edit volume '+x.code},,,,,,onClick,{edit||busy}
+UI-577,Volume.tsx,190,6,button,,{'Tautkan Revit '+x.code},,,,,,onClick,{edit||busy||!!x.bars.length||corrected}
+UI-578,Volume.tsx,191,27,button,,,,,,,,onClick,
+UI-579,Volume.tsx,197,44,button,Pakai Revit bersih,,,,,,,onClick,{busy}
+UI-580,Volume.tsx,197,145,button,Pakai dimensi,,,,,,,onClick,{busy}
+UI-581,Volume.tsx,197,255,button,Sorot,,,,,,,onClick,{busy}
+UI-582,Volume.tsx,197,349,button,Lepas tautan ini,,,,,,,onClick,{busy}
+UI-583,Volume.tsx,200,106,button,Sebelumnya,,,,,,,onClick,{edit||hal<=1}
+UI-584,Volume.tsx,200,272,button,Berikutnya,,,,,,,onClick,{edit||hal>=totalHal}
+UI-585,Volume.tsx,200,383,button,perlu diperiksa,,,,,,,onClick,{edit}
+UI-586,Wbs.tsx,44,11,button, ,{expanded ? 'Tutup cabang' : 'Buka cabang'},,,,"""button""",,onClick,
+UI-587,Wbs.tsx,50,9,button,  ,,,,,"""button""",,onClick,
+UI-588,Wbs.tsx,98,11,input,,"""Cari cabang WBS""",,,,"""search""","""Cari cabang…""",onChange,
+UI-589,Wbs.tsx,107,11,button,Semua cabang,,,,,"""button""",,onClick,
+UI-590,Wbs.tsx,116,19,button,  ,,,,,"""button""",,onClick,
+UI-591,Wbs.tsx,131,11,button, Duplikasi cabang…,,,,,"""button""",,onClick,{busy || dupOpen}
+UI-592,Wbs.tsx,137,9,div,    ,"""Duplikasi cabang WBS""",,,"""group""",,,,
+UI-593,Wbs.tsx,147,13,input,,"""Nama cabang baru""",,,,,"""mis. Serbaguna 2""",onChange,
+UI-594,Wbs.tsx,154,24,p,,,,,"""alert""",,,,
+UI-595,Wbs.tsx,156,13,button,"Ya, duplikasi",,,,,"""button""",,onClick,{busy || !dupName.trim()}
+UI-596,Wbs.tsx,159,13,button,Batal,,,,,"""button""",,onClick,{busy}
+UI-597,WbsAudit.tsx,25,9,button,,,,,,"""button""",,onClick,
+UI-598,WbsAudit.tsx,49,11,button,   ,,"""Saring baris ke wilayah ini""",,,"""button""",,onClick,
+UI-599,WbsAudit.tsx,69,11,input,,"""Cari referensi sumber sel""",,,,"""search""","""Cari sumber sel, mis. D40…""",onChange,
+UI-600,WbsAudit.tsx,77,9,button, ,,,,,"""button""",,onClick,
+UI-601,WbsAudit.tsx,85,9,button, ,,,,,"""button""",,onClick,

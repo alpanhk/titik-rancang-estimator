@@ -1,0 +1,22 @@
+TITIK RANCANG ESTIMATOR 3.1   |   Pemetaan, bekisting dan pembesian
+
+1   Buka salinan proyek dan perbarui harga
+Periksa satuan, harga dan koefisien AHSP pada proyek tujuan. Untuk pekerjaan yang tidak ada di model, gunakan rincian manual. Bedakan tambahan dari koreksi agar volume yang sama tidak masuk dua kali.
+
+2   Ambil data dari Revit 2027
+Setelah pemasangan, buka ulang Revit dan kirim pengukuran dari model yang benar. Periksa lingkup dan waktu pembacaan. Gunakan Model Revit untuk membuka hasilnya. Data mengikuti pembacaan terakhir. Kirim ulang setelah revisi.
+
+3   Pemetaan AHSP
+Pilih Analisis model. Periksa usulan berdasarkan kategori, Family, Type, material, fase, level, zona atau kode biaya yang tersedia. Uji aturan khusus sebelum menerapkannya. Nama yang mirip hanya petunjuk. Cocokkan metode, satuan, kode dan harga. Pilih pekerjaan yang diperlukan lalu Tinjau dan terapkan. Persetujuan terakhir berlaku untuk seluruh daftar. Membatalkan salah satu halaman membatalkan semua perubahan dalam pratinjau.
+Simpan aturan di proyek untuk satu pekerjaan atau secara global untuk pengguna Windows ini. Harga mengikuti proyek tujuan. Tinjau kembali kode saat mengganti pustaka AHSP.
+
+4   Bekisting
+Perhitungan sederhana menggunakan dimensi yang tersedia untuk empat sisi kolom atau fondasi, tiga sisi balok, bawah pelat dan dua sisi dinding. Hasil bruto perlu ditinjau untuk bukaan, persilangan dan bagian tanpa cetakan. Isi koreksi manual sesuai metode ukur proyek. Periksa gambar dan sumber jika geometri miring, melengkung atau tidak beraturan. Jangan menyamakan luas cat bersih dengan luas cetakan.
+
+5   Pembesian dan daftar potong
+Pilih set tulangan Revit atau masukkan tanda, diameter, jumlah serta panjang segmen garis tengah dalam meter. Pada mode manual, sertakan panjang lengkung dan kait sesuai detail yang telah disetujui. Hindari menghitungnya dua kali. Periksa profil, massa jenis, panjang stok, cadangan dan bila diperlukan berat per meter. Pisahkan mutu berbeda dengan nama profil berbeda.
+Nilai awal 7850 kg/m³, stok 12 m dan cadangan 0% hanya contoh. Profil dapat disimpan di proyek atau secara global. Profil tidak menyatakan kepatuhan pada standar tertentu. BBS adalah perhitungan kuantitas dan tidak memverifikasi desain struktur.
+Berat bersih masuk ke RAB. Rekap Besi mengelompokkan potongan secara perkiraan tanpa lebar potong dan tanpa sambungan otomatis. Hasil belum tentu minimum. Cadangan hanya memengaruhi pembelian. Sesudah perubahan model, tinjau ulang baris yang ditandai lama sebelum menyetujui revisi.
+
+6   Ekspor dan cetak
+Buka workbook Excel hasil ekspor. Gunakan Indeks untuk memeriksa RAB, Rincian, Volume, Bekisting, BBS dan Rekap Besi sesuai data yang tersedia. Ubah data di aplikasi lalu ekspor ulang, terutama untuk hitungan pembelian. Untuk cetak lengkap gunakan lembar laporan Excel. PDF ringkasan aplikasi memiliki cakupan berbeda. Periksa ukuran kertas, batas cetak dan halaman lanjutan pada perangkat tujuan.

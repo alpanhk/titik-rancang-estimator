@@ -1,0 +1,121 @@
+<UserControl x:Class="TitikRancang.Revit.EstimatorPane"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="#F5F7F7" Foreground="#17363C" FontFamily="Segoe UI" FontSize="12" MinWidth="280">
+    <UserControl.Resources>
+        <Style TargetType="TextBox">
+            <Setter Property="BorderBrush" Value="#BCCBCC" />
+            <Setter Property="Foreground" Value="#17363C" />
+            <Setter Property="Background" Value="#FFFFFF" />
+            <Setter Property="Padding" Value="6,5" />
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="White" />
+            <Setter Property="BorderBrush" Value="#B1C4C5" />
+            <Setter Property="Foreground" Value="#163D46" />
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Name="Frame" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Background="{TemplateBinding Background}" CornerRadius="4">
+                            <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Opacity" Value=".80"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Opacity" Value=".65"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#DC8B3A"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="#18393E"/>
+            <Setter Property="Margin" Value="0,5,10,4"/>
+        </Style>
+    </UserControl.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid MinHeight="590">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Border Background="#133C41" Padding="16,12">
+                <StackPanel>
+                    <TextBlock Text="TITIK RANCANG    /    ESTIMATOR" Foreground="#99DACC" FontSize="10" FontWeight="Bold"/>
+                    <TextBlock x:Name="Model" Text="Buka model Revit" Foreground="White" FontSize="19" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,3,0,2"/>
+                    <TextBlock x:Name="Summary" Text="Pilih lingkup untuk mulai membaca." Foreground="#DAEDE9" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+            <StackPanel Grid.Row="1" Margin="14,12,14,4">
+                <TextBlock Text="Lingkup pengukuran" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,6"/>
+                <ComboBox x:Name="Mode" SelectedIndex="0" Padding="6,5">
+                    <ComboBoxItem Content="Seluruh proyek"/>
+                    <ComboBoxItem Content="Elemen terpilih"/>
+                    <ComboBoxItem Content="Tampilan aktif"/>
+                </ComboBox>
+                <WrapPanel Margin="0,2">
+                    <CheckBox x:Name="Links" Content="Sertakan tautan"/>
+                    <CheckBox x:Name="AutoSync" IsChecked="True" Content="Sinkron otomatis"/>
+                </WrapPanel>
+                <Expander Header="Filter parameter" Foreground="#244F55" Margin="0,2,0,8">
+                    <StackPanel Margin="0,5,0,0">
+                        <TextBlock TextWrapping="Wrap" Foreground="#4D686B" Text="Isi nama dan nilai persis. Gunakan Level, Fase, Opsi, Workset, Kategori, Family, Tipe, Kode, atau nama parameter Revit."/>
+                        <UniformGrid Columns="2" Margin="0,4,0,0">
+                            <TextBox x:Name="Field" ToolTip="Nama parameter" Margin="0,0,3,0"/>
+                            <TextBox x:Name="Value" ToolTip="Nilai parameter" Margin="3,0,0,0"/>
+                        </UniformGrid>
+                    </StackPanel>
+                </Expander>
+                <UniformGrid Columns="2">
+                    <Button Content="Ambil volume" Background="#087267" BorderBrush="#087267" Foreground="White" Click="OnAction" Tag="Scan" Margin="0,0,3,0" ToolTip="Terapkan lingkup di atas dan baca model."/>
+                    <Button Content="Sinkron sekarang" Click="OnAction" Tag="Sync" Margin="3,0,0,0" ToolTip="Pindai ulang dengan lingkup yang terakhir diterapkan."/>
+                </UniformGrid>
+                <Button Content="Kirim ke RAB" Click="OnAction" Tag="Send" Background="#133C41" Foreground="White" BorderBrush="#133C41" Margin="0,6,0,0" ToolTip="Baca elemen terpilih saat ini lalu buka estimator pada alur Ambil dari Revit. Tanpa pilihan, lingkup ditawarkan secara eksplisit."/>
+                <TextBlock x:Name="Status" TextWrapping="Wrap" Margin="0,8,0,0" Foreground="#365C61" Text="Lingkup ditetapkan saat Ambil volume." />
+                <CheckBox x:Name="FollowSelection" IsChecked="True" Margin="0,5,0,2" Content="Panduan elemen terpilih" />
+                <TextBlock x:Name="Assistant" TextWrapping="Wrap" Margin="0,3,0,5" Foreground="#145C57" FontWeight="SemiBold"/>
+                <TextBlock x:Name="Current" TextWrapping="Wrap" Margin="0,3,0,0" Foreground="#587175" FontSize="11" />
+                <Border Height="1" Background="#D2DFDF" Margin="0,11,0,10"/>
+                <TextBlock Text="Pratinjau sumber untuk pemetaan" FontWeight="SemiBold" FontSize="13"/>
+                <DockPanel Margin="0,6,0,2">
+                    <TextBlock Text="Cari" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBox x:Name="Search" TextChanged="OnSearch" ToolTip="Kategori, metode, level, elemen atau material"/>
+                </DockPanel>
+                <TextBlock x:Name="Count" Foreground="#587175" FontSize="11"/>
+            </StackPanel>
+            <ListBox Grid.Row="2" x:Name="Sources" MinHeight="110" Height="220" Margin="14,0" Background="White"
+                     BorderBrush="#C9D7D7" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     VirtualizingPanel.VirtualizationMode="Recycling" MouseDoubleClick="OnShow" SelectionChanged="Selected">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Margin="5,4" ToolTip="{Binding Basis}">
+                            <DockPanel>
+                                <TextBlock Text="{Binding Display}" DockPanel.Dock="Right" FontWeight="SemiBold" Margin="6,0,0,0" />
+                                <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                            <TextBlock Text="{Binding Description}" TextTrimming="CharacterEllipsis" FontSize="11"/>
+                            <TextBlock Text="Data lama" Foreground="#974726" FontWeight="SemiBold">
+                                <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers><DataTrigger Binding="{Binding Stale}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                                </Style></TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <StackPanel Grid.Row="3" Margin="14,6,14,12">
+                <TextBlock x:Name="Basis" FontSize="11" TextWrapping="Wrap" Foreground="#4F6769" Margin="0,0,0,7"/>
+                <UniformGrid Columns="2">
+                    <Button Content="Tunjukkan" Click="OnAction" Tag="Show" Margin="0,0,3,0"/>
+                    <Button Content="Buka estimator" Click="OnAction" Tag="Open" Background="#133C41" Foreground="White" BorderBrush="#133C41" Margin="3,0,0,0"/>
+                </UniformGrid>
+                <Button x:Name="Cancel" Content="Batalkan pembacaan" Click="OnAction" Tag="Cancel" Visibility="Collapsed" Margin="0,6,0,0"/>
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</UserControl>
+
+

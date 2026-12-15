@@ -1,0 +1,45 @@
+/* ModelSpatial — gaya scoped viewer R11 (latar terang, aksen biru, padat desktop). */
+.ms-panel{background:#fff;border:1px solid #d9e3ec;border-radius:10px;color:#173349;font-size:13px;line-height:1.45;overflow:hidden}
+.ms-kepala{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 12px;border-bottom:1px solid #e3ecf3;background:#f5f9fc}
+.ms-ikon{display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:#e8f1fa;color:#1d6fb8;flex:none}
+.ms-judul{display:flex;align-items:center;gap:8px;min-width:0}
+.ms-judul strong{font-size:14px;letter-spacing:-.2px}
+.ms-labelmode{font-size:11px;font-weight:650;color:#1d6fb8;background:#e3eefb;border:1px solid #c4dbf3;border-radius:999px;padding:2px 9px;white-space:nowrap}
+.ms-ringkas{color:#61798d;font-size:12px}
+.ms-kontrol{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
+.ms-tombol{display:grid;place-items:center;width:30px;height:30px;border-radius:7px;border:1px solid #cfdde9;background:#fff;color:#33566f;cursor:pointer;padding:0}
+.ms-tombol:hover:not(:disabled){border-color:#1d6fb8;color:#1d6fb8;background:#eef5fc}
+.ms-tombol.ms-aktif{background:#1d6fb8;border-color:#1d6fb8;color:#fff}
+.ms-tombol:disabled{opacity:.38;cursor:default}
+.ms-tombol:focus-visible,.ms-chip:focus-visible,.ms-teks:focus-visible{outline:2px solid #1d6fb8;outline-offset:1px}
+.ms-terpilih{padding:7px 12px;background:#eaf3fd;border-bottom:1px solid #cfe3f7;color:#173349;font-size:12.5px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.ms-teks{border:0;background:none;color:#1d6fb8;font-size:12.5px;cursor:pointer;padding:2px 4px;text-decoration:underline}
+.ms-kanvas{display:block;width:100%;height:auto;background:#fbfdff;cursor:grab;touch-action:none}
+.ms-kanvas:active{cursor:grabbing}
+.ms-garis{stroke:#8aa3b8;stroke-width:1.4;stroke-linecap:round}
+.ms-garis.aktif{stroke:#1d6fb8;stroke-width:2.8}
+.ms-hit{stroke:transparent;stroke-width:12;pointer-events:stroke;cursor:pointer}
+.ms-teks-svg{fill:#61798d;font-size:15px}
+.ms-petunjuk{margin:0;padding:7px 12px;color:#61798d;font-size:12px;border-top:1px solid #e3ecf3;background:#f5f9fc}
+.ms-daftar{display:flex;gap:6px;flex-wrap:wrap;padding:8px 12px 11px;border-top:1px solid #e3ecf3}
+.ms-chip{display:inline-flex;align-items:baseline;gap:6px;border:1px solid #cfdde9;background:#fff;color:#33566f;border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer;max-width:100%}
+.ms-chip small{color:#8598a9;font-size:11px}
+.ms-chip:hover{border-color:#1d6fb8;color:#1d6fb8}
+.ms-chip.ms-chip-aktif{background:#1d6fb8;border-color:#1d6fb8;color:#fff}
+.ms-chip.ms-chip-aktif small{color:#cfe5fb}
+.ms-kosong{margin:0;padding:16px 14px;color:#61798d;font-size:13px}
+.ms-catatan{margin:0;padding:9px 12px;background:#fff8ec;border-bottom:1px solid #f0e2c4;color:#7a5b14;font-size:12.5px}
+.ms-waspada{color:#9a6b12}
+.ms-pohon{padding:10px 12px 12px;display:grid;gap:14px}
+.ms-level-kepala{display:flex;gap:8px;align-items:baseline;border-bottom:1px solid #e3ecf3;padding-bottom:4px;margin-bottom:7px}
+.ms-level-kepala b{font-size:13.5px}
+.ms-level-kepala span{color:#8598a9;font-size:12px}
+.ms-kategori{margin-bottom:9px}
+.ms-batang-baris{display:flex;align-items:center;gap:9px;margin-bottom:5px}
+.ms-batang-label{min-width:150px;font-size:12.5px;font-weight:600;color:#33566f;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ms-batang{flex:1;height:9px;background:#edf3f8;border-radius:99px;overflow:hidden}
+.ms-batang i{display:block;height:100%;background:#1d6fb8;border-radius:99px;min-width:3px}
+.ms-batang-jumlah{font-size:12px;color:#61798d;font-variant-numeric:tabular-nums;min-width:28px;text-align:right}
+.ms-chip-baris{display:flex;gap:6px;flex-wrap:wrap}
+.ms-lebih{color:#8598a9;font-size:12px;align-self:center}
+@media(max-width:640px){.ms-batang-label{min-width:96px}.ms-kontrol{margin-left:0}}

@@ -1,0 +1,26 @@
+﻿TITIK RANCANG ESTIMATOR 4.0.0  |  Windows x64  |  Edisi evaluasi offline
+
+Pemasangan
+Jika konektor edisi internal sudah ada, pilih Estimator Windows saja. Kedua edisi memakai pengaturan tampilan pengguna yang sama. Buka salinan saat menguji proyek. Paket THIRD-PARTY.zip berisi inventaris komponen Rust.
+Gunakan Setup per pengguna. Pilih Windows saja atau tambahkan konektor Revit 2027. Jalankan Revit sesudah pemasangan. Tidak ada biaya aktivasi, login atau server. Gunakan sumber harga dan analisis Anda sendiri. Periksa seluruh keluaran sebelum digunakan.
+
+Proyek pertama
+1. Saat pertama dibuka aplikasi menampilkan simulasi. Pilih Baru untuk mulai dari kosong atau Impor Excel untuk membaca sumber Anda. Gunakan Simpan proyek dan pilih berkas .tre3 baru di folder pekerjaan sendiri.
+2. Setelah disimpan, tiap edit dicatat otomatis. Gunakan Riwayat untuk memulihkan revisi, Simpan sebagai untuk membuat cadangan terpisah. Hindari menyimpan perubahan dalam folder pemasangan.
+3. Di Data proyek, periksa alamat, pemilik, pemeriksa, periode harga, dan profil. Profil konsultan, kontraktor, pemerintah dan kustom adalah identitas laporan. Isi tarif sesuai dasar proyek sendiri. Jangan mengulang biaya yang sudah ada di AHSP.
+4. Masukkan angka tanpa pemisah ribuan dan gunakan koma desimal. Input manual menerima perkalian seperti 3*4*2 dan koreksi negatif. Nama atau kode bisa dicari. Klik baris untuk membuka editor.
+5. Impor Excel membuka proyek baru berbasis RAB LOG, Harsat dan Analisa 25 atau pustaka CK. Pembaca mengambil nilai terakhir yang disimpan di Excel. Hitung ulang dan simpan sumber sebelum impor. Rumus geometris khusus dan objek gambar di workbook sumber tidak disalin. Pembaruan harga dan AHSP di proyek terbuka dilakukan melalui Perbarui harga & AHSP. Pilih baris, tinjau konflik, lalu pilih Hitung dampak. Perubahan yang disetujui memengaruhi revisi kerja, bukan baseline.
+6. Untuk file ekspor yang diedit di Excel, perbarui nilai di HSD kolom F dan koefisien di AHSP kolom G. Impor sebagai pembaruan, bukan sebagai pengganti berkas proyek .tre3. Biarkan kode tetap. Untuk CSV gunakan kepala Kode;Uraian;Kelompok;Satuan;Harga;Sumber.
+7. Dalam RAB & volume, tambah pekerjaan manual atau pakai model. Harga langsung dipakai bila kode AHSP kosong. Untuk mengubah koefisien pilih Analisis harga, klik baris dan ubah koefisien per sumber daya. Catat pembagi konversi satuan hanya jika diperlukan.
+8. Dalam Revit 2027 pilih Titik Rancang > Panel volume, atur lingkup dan Ambil volume lalu Buka estimator. Simpan proyek .tre3 yang terkait. Di Model Revit pilih metode, saring tipe atau level, pilih hasil dan hubungkan ke pekerjaan dengan satuan sama. Pilih mengganti rincian manual hanya bila semua volume manual sudah dimodelkan. Pemeriksaan perubahan menggunakan snapshot lokal. Setelah buka ulang, baca ulang lingkup di Revit. Gunakan Sorot untuk telusur. Periksa sumber yang hilang sebelum menyetujui perhitungan.
+9. Untuk Jadwal & progres tentukan jumlah minggu lalu Bagi rata, atau edit tiap pekerjaan dengan target mingguan dipisah titik koma. Susun sesuai WBS menjadwalkan hubungan selesai ke mulai per minggu. Pastikan volume dan harga benar, masukkan pemeriksa di Data proyek, kemudian Tetapkan baseline. Catat volume periode, bukti dan pemeriksa pada Opname. Ekspor memakai baseline terbaru. Progres dibedakan dari revisi desain.
+10. Dokumen > Ekspor buku Excel menyatukan lembar berformula dan formulir berikut navigasi. Gunakan Indeks. Isian kuning bisa diubah, angka hasil harus dihitung ulang oleh Excel. Formulir administrasi membutuhkan data lapangan. BOQ tanpa harga adalah keluaran terpisah untuk penawaran. Cetak PDF untuk buku ringkas, Formulir Word untuk narasi. Periksa pratinjau printer dan lembar Periksa sebelum menerbitkan. Buku lengkap berisi basis data internal, termasuk harga dan RAP.
+
+
+
+Template cetak EE
+Enam tab awal ekspor proyek mengikuti format referensi. Pilih ANAL PRINT untuk mencetak AHSP saja. Setiap kode yang ditautkan pada pekerjaan muncul sekali, termasuk saat volume nol. Harga langsung tidak membentuk AHSP. Data master lengkap tersimpan di proyek. Perbarui koefisien pada AHSP dan harga pada HSD. Ekspor ulang setelah mengubah daftar pekerjaan atau tautan kode di aplikasi. Menu Dokumen juga menyediakan Cetak AHSP terpakai (PDF) tanpa Excel.
+Periksa tahun anggaran di Proyek C27 dan isi sub kegiatan di C32. Masukkan pemilik, konsultan, serta alamat yang benar sebelum mencetak. Dimensi terukur dicetak pada Backup Volume. Baca PANDUAN-VOLUME.txt untuk sumber, validasi dan pengganti. Cetak tab referensi yang dipilih agar lembar kerja penghitungan tidak tercetak ganda.
+
+Cetak jilid satu sisi
+Gunakan ukuran kertas sesuai lembar dan periksa pratinjau printer. Ruang jilid berada di kiri. Judul dan identitas dicetak pada awal jenis dokumen. Kepala kolom saja diulang di halaman lanjutan tabel. Kurva S dengan beberapa rentang minggu memakai kepala sesuai rentang masing-masing. PDF ringkas dan PDF AHSP memakai pengaturan ini juga. Paket PDF jilid lima bagian disusun dari tab COVER EE, REKAP EE, RAB LOG, ANAL PRINT dan Harsat. Nomor berurutan pada buku gabungan ditambahkan saat penyatuan PDF. Tanggal, nama dan alamat perlu diperiksa sebelum penerbitan.

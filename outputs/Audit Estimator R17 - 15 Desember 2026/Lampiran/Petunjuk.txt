@@ -1,0 +1,24 @@
+﻿TITIK RANCANG STUDIO 5.6.0 R17
+Audit dan spesifikasi • 15 Desember 2026 • Tinjauan internal
+
+Buka Audit-Estimator-R17.pdf. Daftar isi pada halaman 2 dapat diklik.
+Untuk menyunting naskah, gunakan 12 berkas Markdown. Mulai dari 01-Audit.md.
+Pertahankan struktur folder Bukti dan Lampiran saat mengekstrak paket.
+
+Lampiran/Matriks.csv menghubungkan 57 temuan dan risiko ke 13 kebutuhan, 50 unit tugas dan 57 uji penerimaan yang diusulkan. Status uji awal menunggu pemeriksaan. Lampiran/Keputusan.csv mencatat sepuluh keputusan yang dapat ditinjau terpisah. Setiap keputusan memerlukan ruang lingkup yang jelas. Tidak ada izin implementasi pada paket awal.
+
+Buka CSV sebagai UTF-8 dengan pemisah koma. Agar angka mentah tidak diformat ulang, impor kolom nilai, kode, jalur dan SHA256 sebagai teks. Gunakan salinan untuk catatan dan keputusan. Daftar SHA256 merekam paket awal sebelum pengisian.
+
+Kode bukti dan batas pengujian dijelaskan di 01 dan 11. Laporan memuat angka proyek dan tangkapan layar internal. Paket tidak menyertakan program, berkas kerja proyek, kode sumber, model atau video. Gambar merupakan bukti, bukan usulan tampilan baru.
+
+Sembilan rujukan tambahan mengarah ke arsip asli relatif terhadap folder audit di E:/TITIK RANCANG/outputs. Tautan ke arsip asli memerlukan struktur lokal berikut. PDF, matriks, gambar dan isi 12 naskah dapat dibaca tanpa arsip itu.
+
+../OpenCode-Studio-560/R14-R17/QA/Bukti/Final-85add21b/Ringkasan.md
+../OpenCode-Studio-560/R17/Kontrak13.md
+../OpenCode-Studio-560/R17/R17-Migrasi-Rollback.md
+../OpenCode-Studio-560/R17/R17-Rilis.md
+../OpenCode-Studio-560/R17/Uji-Hybrid-Codex.md
+../OpenCode-Studio-560/R17/Uji-Manual-Codex/Estimator-1512a/Audit-UX-R17.md
+../OpenCode-Studio-560/R17/src/revit/README.md
+../Perbandingan-Civil-Studio-25-dan-Estimator-R17.md
+../Simulasi Alur Estimator/Evaluasi-Usabilitas-Independen.md

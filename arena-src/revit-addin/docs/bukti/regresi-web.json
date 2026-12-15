@@ -1,0 +1,16 @@
+{
+  "hasil": "lulus",
+  "pemeriksaan": [
+    "RAB awal 2.250.000",
+    "Sinkron revisi nyata pada jalur mutasi: 2.550.000; prestasi lama tetap",
+    "Tiga aksi sinkron idempoten",
+    "Harga baru 2.730.000; snapshot terbit tetap 2.550.000 dan baseline 2.250.000",
+    "Snapshot BOQ dibangun ulang dari whitelist; dokumen biaya ditolak",
+    "Transaksi kode ganda gagal tanpa baris yatim",
+    "Penulisan dengan revisi usang ditolak",
+    "Sesi kedua tidak dapat menimpa",
+    "Pengganti dipulihkan ke 36 m²",
+    "Urungkan rincian manual mempertahankan riwayat",
+    "Realisasi melebihi baseline ditolak"
+  ]
+}

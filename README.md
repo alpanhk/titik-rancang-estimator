@@ -1,0 +1,16 @@
+# Titik Rancang Estimator • Studio R17
+
+[**Mulai di sini untuk agen browser**](ARENA.md) · [Audit lengkap PDF](outputs/Audit%20Estimator%20R17%20-%2015%20Desember%202026/Audit-Estimator-R17.pdf) · [Unduh seluruh repositori](https://github.com/alpanhk/titik-rancang-estimator/archive/refs/heads/main.zip)
+
+R17 adalah aplikasi estimator Windows offline berbasis Rust, React dan Tauri. Kode utama ada di akar repositori. Dokumen audit 15 Desember 2026 memisahkan temuan dari usulan yang masih memerlukan persetujuan.
+
+| Bagian | Lokasi |
+|---|---|
+| Mesin perhitungan, persistensi dan ekspor | [src](src) |
+| Antarmuka, jembatan desktop dan aset visual | [studio](studio) |
+| Konektor Revit 2027 | [revit](revit) |
+| Uji dan pengemasan | [tests](tests), [uji](uji), [qa-r17](qa-r17), [packaging](packaging) |
+| Dokumentasi audit | [Dokumen, gambar, lampiran dan ZIP](outputs/Audit%20Estimator%20R17%20-%2015%20Desember%202026) |
+| Referensi historis | [Estimator terdahulu](legacy), [web Next.js dan add-in v2](arena-src) |
+
+Lihat [petunjuk pengembangan](ARENA.md) sebelum membangun. [BUILD.md](BUILD.md) mencakup juga instruksi historis untuk lingkungan internal. Database dan proyek operasional tidak didistribusikan.

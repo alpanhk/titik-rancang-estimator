@@ -1,0 +1,21 @@
+TITIK RANCANG ESTIMATOR 5D   |   4.0.0   |   Panduan kerja internal
+
+01   Mulai
+Buka Rumah-Latihan.tre3 dari paket latihan yang sudah diekstrak. Simpan salinan kerja di folder proyek yang dapat ditulis. Isikan nama, alamat, periode harga dan identitas penanggung jawab di Data proyek. Periksa pengaturan biaya dan pembulatan. Harga, jadwal dan dimensi model latihan hanya ilustrasi.
+
+02   Hubungkan model
+Setelah pemasangan, simpan pekerjaan Anda dan mulai ulang Revit 2027 agar konektor baru dimuat. Buka salinan RVT. Panel volume mengikuti pilihan satu elemen dan menampilkan petunjuk pengukuran. Untuk pengukuran lengkap baca seluruh cakupan yang diperlukan. Periksa fase, tautan, level, zona, kategori, tipe, material dan satuan. Lihat Panduan-Model-Revit.pdf untuk parameter TR. Model yang dipindah perlu diperiksa kembali identitasnya.
+Tanpa Revit, buka Model Revit lalu Buka data Revit dan pilih snapshot.json. Data ini menggambarkan saat pembacaan. Baca ulang sesudah revisi model. Tinjau perubahan lingkup atau elemen hilang sebelum memperbarui volume. Periksa pemetaan lama secara manual jika aturan belum tersimpan.
+
+03   Susun RAB
+Pilih analisis dan periksa komponen upah, bahan dan alat. Perbarui harga dasar dan koefisien sebelum mengunci harga. Gunakan Edit per sel pada RAB & volume atau Harga dasar. Matikan filter saat mengatur urutan baris. Tinjau dampak perubahan lalu terapkan. Untuk volume dari model, rumus atau pembesian, perbarui sumbernya. Tambah baris manual untuk pekerjaan yang belum dimodelkan. Hindari menghitung pekerjaan yang sama dua kali.
+Untuk menempel dari Excel gunakan enam kolom tanpa judul, dipisah tab. Urutannya WBS, kelompok, uraian, satuan, volume dan harga langsung. Gunakan WBS unik, desimal koma dan angka tanpa pemisah ribuan. Harga langsung tidak merinci pengadaan bahan.
+Kunci harga di Data proyek melindungi tarif dan komposisi pekerjaan dari salah edit. Volume dan progres tetap dapat berubah. Kunci ini tanpa kata sandi. Simpan revisi sebelum membuka kunci untuk memperbarui tarif.
+
+04   Jadwal dan penerbitan
+Periksa durasi, pendahulu, bobot dan progres sebelum membaca Kurva S dan arus kas. Cocokkan rekap dengan RAB, backup volume dan daftar AHSP terpakai. Periksa alamat, harga kosong, volume nol dan semua peringatan.
+Ekspor Excel menyatukan lembar kerja dalam satu berkas. Untuk PDF, pilih bagian, urutan dan ukuran kertas. Diperlukan Excel desktop Windows dan printer yang mendukung ukuran tersebut. Jika printer utama tidak mendukung A3, aplikasi mencoba Microsoft Print to PDF di sesi Excel. Cetak PDF pada ukuran sebenarnya, satu halaman per lembar dan periksa satu contoh jilid. Periksa pratinjau sebelum mencetak langsung dari Excel karena driver printer bisa mengubah pemenggalan halaman.
+
+05   Pulihkan data
+Sesudah proyek disimpan, perubahan yang diterapkan membuat revisi. Urungkan dan Ulangi tersedia untuk sepuluh langkah selama sesi. Sebelum penulisan pertama per hari ke proyek yang sudah ada, aplikasi membuat salinan di Cadangan-5D di folder proyek. Untuk pemulihan, salin cadangan ke nama baru lalu buka dan periksa revisinya. Simpan pula salinan terpisah di media lain.
+Pilihan bahasa dan tema disimpan di profil pengguna. Sebagian pesan dan laporan tetap berbahasa Indonesia. Materi Margorejo dan CK untuk penggunaan internal. Periksa hak penggunaan data sebelum distribusi.

@@ -1,0 +1,54 @@
+{
+  "Estimasi.xlsx": {
+    "jumlah_item": 2,
+    "total_hitung_independen": "2250000",
+    "total_cache": 2250000,
+    "seri_grafik": [
+      "'Kurva S'!$B$2:$B$3",
+      "'Kurva S'!$C$2:$C$2"
+    ]
+  },
+  "BOQ.xlsx": {
+    "lembar": [
+      "BOQ"
+    ],
+    "jumlah_kolom": 4,
+    "tanpa_formula_biaya": true
+  },
+  "Uji-500.xlsx": {
+    "jumlah_item": 500,
+    "total_hitung_independen": "1300000000",
+    "total_cache": 1300000000,
+    "seri_grafik": [
+      "'Kurva S'!$B$2:$B$53"
+    ]
+  },
+  "Buku-1-Estimasi.pdf": {
+    "halaman": 1,
+    "halaman_kosong": [],
+    "teks_di_luar_batas": []
+  },
+  "Buku-3-Progres.pdf": {
+    "halaman": 1,
+    "halaman_kosong": [],
+    "teks_di_luar_batas": []
+  },
+  "Buku-2-Jadwal.pdf": {
+    "halaman": 1,
+    "halaman_kosong": [],
+    "teks_di_luar_batas": []
+  },
+  "BOQ.pdf": {
+    "halaman": 1,
+    "halaman_kosong": [],
+    "teks_di_luar_batas": []
+  },
+  "Uji-500.pdf": {
+    "halaman": 62,
+    "halaman_kosong": [],
+    "teks_di_luar_batas": []
+  },
+  "Formulir-opname.docx": {
+    "struktur_wordprocessingml": "terbaca"
+  }
+}

@@ -1,0 +1,94 @@
+/* Shell mode utama R13 (SHell) — satu layar: ribbon, grid+detail kiri, model kanan 39%.
+   Kelas berprefiks rab13-. Komponen anak (RabGrid/RabDetail/RabModel/RabInput) membawa CSS-nya sendiri. */
+.rab13-root{display:flex;flex-direction:column;gap:8px;min-width:0;color:#20384a;font-size:12.5px}
+.rab13-root button:focus-visible,.rab13-root input:focus-visible,.rab13-root [tabindex]:focus-visible{outline:2px solid #2b7cbc;outline-offset:1px}
+/* Sticky13F (F1): ribbon tetap terlihat saat .studio-main-digulir (kontainer gulir mode utama di r11Shell.css), menempel di tepi atas area gulir — sejajar dengan footer sticky di bawah. */
+.rab13-ribbon{position:sticky;top:0;z-index:30;display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;background:#eef3f6;border:1px solid #cfdbe3;border-radius:6px;padding:3px 8px}
+.rab13-group{display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap;border-left:1px solid #d3dde3;padding-left:8px}
+.rab13-group:first-of-type{border-left:0;padding-left:0}
+/* ShellPolish13F: berprestasi .rab13-ribbon .rab13-btn (0-2-0) — di bundle Vite
+   aturan .sbtn studio.css berada SESUDAH berkas ini sehingga mengalahkan
+   .rab13-btn polos (0-1-0) untuk padding/font (terukur GUI: ribbon 92px/122px,
+   bukan maksud padat 4px). Ruang lingkup ribbon membuat maksud padat menang
+   di bundle maupun harness. */
+.rab13-ribbon .rab13-btn{padding:3px 8px;font-size:11.5px;border-radius:5px;white-space:nowrap}
+/* Baris grid yang digeser ke tampilan (scrollIntoView/fokus) tidak berhenti di bawah ribbon lengket. */
+.rab13-root .xl-pane tr[data-item-id]{scroll-margin-top:var(--rab13-ribbon-h,116px)}
+.rab13-ribbon .rab13-btn:disabled{opacity:.55}
+.rab13-body{position:relative;display:grid;grid-template-columns:minmax(0,calc(100% - var(--rab13-split,39%))) minmax(260px,var(--rab13-split,39%));gap:10px;align-items:start;min-width:0}
+/* R14-T12: panel model disembunyikan -> lebar kembali ke grid (tak ada kolom kosong sebesar splitRight).
+   Selektor dua kelas agar menang atas aturan media ≤1500px di bawah (spesifisitas 0-2-0 > 0-1-0). */
+.rab13-body.rab13-body-tanpa-model{grid-template-columns:minmax(0,1fr)}
+/* R14-T12: penangan geser pembagi (role=separator di RabWorkspace.tsx). Terletak di batas dua kolom:
+   tepi kiri kolom model dikurangi separuh lebar penangan agar pusatnya di garis batas. */
+.rab13-splitter{position:absolute;top:0;bottom:0;left:calc(100% - var(--rab13-split,39%) - 5px);width:10px;margin:0;padding:0;border:0;background:transparent;cursor:col-resize;touch-action:none;z-index:5}
+.rab13-splitter:hover,.rab13-splitter:focus-visible{background:rgba(43,124,188,.18)}
+.rab13-splitter:focus-visible{outline:2px solid #2b7cbc;outline-offset:-1px}
+/* HYBRID P1-2: kepala kartu indikasi audit dapat diklik (delegasi SHELL di RabWorkspace.tsx). */
+.rab13-root #boq-audit .qs-itemhead{cursor:pointer}
+/* HYBRID R14 (koreksi P1-1): override tinggi-tetap ≥1151px lot sebelumnya DICABUT bersama
+   r11Shell.css — geometri scroller kembali persis R13F (.studio-main menggulir; pane/detail/
+   zona model mengikuti aturan pemiliknya). Splitter + reclaim di atas tetap berlaku. */
+.rab13-main{display:flex;flex-direction:column;gap:10px;min-width:0}
+.rab13-footer{position:sticky;bottom:0;z-index:4;display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#eef3f6;border:1px solid #cfdbe3;border-radius:6px;padding:6px 10px;font-size:12px}
+.rab13-footstat{font-weight:650;color:#17476e;overflow-wrap:anywhere}
+.rab13-footmsg{color:#476274}
+.rab13-footerr{color:#9a3b06;font-weight:650}
+.rab13-footdirty{color:#5b7484;font-variant-numeric:tabular-nums}
+.rab13-footacts{margin-left:auto;display:inline-flex;gap:5px;flex-wrap:wrap}
+.rab13-overlay{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:rgba(23,40,51,.45);padding:14px}
+.rab13-dialog{width:min(520px,94vw);max-height:88vh;overflow:auto;background:#fff;border:1px solid #b9c9d4;border-radius:8px;box-shadow:0 18px 50px rgba(16,36,54,.28);padding:13px 15px;display:flex;flex-direction:column;gap:9px}
+.rab13-dhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.rab13-dhead strong{font-size:14px;color:#17476e}
+.rab13-dialog label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:#33465c}
+.rab13-dialog label input{padding:7px 9px;border:1px solid #c9d6df;border-radius:6px;font-size:13px;background:#fff;color:#20384a}
+.rab13-dialog label small{color:#748795}
+.rab13-note{color:#5b7484;font-size:12px;margin:0;overflow-wrap:anywhere}
+.rab13-dactions{display:flex;justify-content:flex-end;gap:7px;flex-wrap:wrap;margin-top:2px}
+.rab13-prevlist{margin:0;padding-left:18px;font-size:12.5px}
+.rab13-prevlist li{margin:3px 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+/* Sembunyikan chrome Pages lama pada page 3 mode utama (kelas ditambah di Pages.tsx). */
+.ws.rab13-utama .overview-heading,.ws.rab13-utama .ws-summary,.ws.rab13-utama .ws-tabs{display:none!important}
+.ws.rab13-utama .ws-content{border:0;background:transparent;padding:0;box-shadow:none}
+@media(max-width:1500px){
+  /* Shell13B: tetap berdampingan 61/39 dengan rel sempit (r11Shell.css);
+     jangan turunkan model ke bawah pada 1366/1280. */
+  .rab13-body{grid-template-columns:minmax(0,calc(100% - var(--rab13-split,39%))) minmax(280px,var(--rab13-split,39%))}
+  /* Build13D: kolom Jumlah/Harga grid terjangkau tanpa gulir di 1366 (override scoped; lebar th dari RabGrid.css dikecilkan). */
+  .rab13-root .rab13-grid .xl-pane th.rab13g-h-kode{width:84px}
+  .rab13-root .rab13-grid .xl-pane th.rab13g-h-sat{width:32px}
+  .rab13-root .rab13-grid .xl-pane th.rab13g-h-abcd{width:30px}
+  .rab13-root .rab13-grid .xl-pane th.rab13g-h-vol{width:62px}
+  .rab13-root .rab13-grid .xl-pane th.rab13g-h-price{width:92px}
+  .rab13-root .rab13-grid .xl-pane th.rab13g-h-amt{width:100px}
+  .rab13-root .rab13-grid .xl-pane th.rab13g-h-pct{width:50px}
+  /* HYBRID P2-6: lebar minimum tabel pada pita ≤1500px dipangkas agar pane tanpa gulir-x
+     (QA Tree F3: scrollWidth 776 > clientWidth 773 @1366). Tiga tuas scoped SHELL:
+     padding-inline 4→2px; font sel Harga/Jumlah 12→11px (min-content angka mengecil
+     proporsional — teks tetap utuh, bukan terpotong); cap Uraian 166→156px (1280: 128→118px).
+     Terukur harness: jumlah 121→~110px, total tabel −20px-an pada fixture angka besar. */
+  .rab13-root .rab13-grid .xl-pane :is(td,th){padding:3px 2px}
+  .rab13-root .rab13-grid .xl-pane td.rab13g-price,.rab13-root .rab13-grid .xl-pane td.rab13g-amt{font-size:11px}
+  .rab13-root .rab13-grid .xl-pane td.rab13g-name{max-width:156px}
+}
+@media(min-width:1151px) and (max-width:1280px){
+  .rab13-root .rab13-grid .xl-pane td.rab13g-name{max-width:118px}
+}
+@media(max-width:1150px){
+  .rab13-body{grid-template-columns:minmax(0,1fr)}
+  .rab13-ribbon{gap:6px;padding:2px 8px}
+  .rab13-group{border-left:0;padding-left:0}
+  /* ShellPolish13F: padatkan tombol ribbon di ≤1150px agar tinggi ribbon nyata
+     (bundle) ≤116px di lebar minimum 970 (sebelumnya 122px, FAIL-1 FinalWin13F). */
+  .rab13-ribbon .rab13-btn{padding:2px 6px;font-size:11px}
+  /* R14: satu kolom tetap menggulir di kontainer utama; pane grid dibatasi agar
+     kepala lengket + gulir internal bekerja dan panel bawah terjangkau tanpa pocong raksasa. */
+  .rab13-splitter{display:none}
+  .rab13-main .rab13-grid .xl-pane{max-height:54dvh}
+}
+@media print{
+  .rab13-ribbon{position:static}
+}
+@media(max-width:760px){
+  .rab13-footacts{margin-left:0}
+}

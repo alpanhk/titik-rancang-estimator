@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RevitAddIns>
+  <AddIn Type="Application">
+    <Name>Titik Rancang Estimator</Name>
+    <Assembly>@ASSEMBLY@</Assembly>
+    <AddInId>0CBFF810-794F-4440-BF3E-48A6DC75845F</AddInId>
+    <FullClassName>TitikRancang.Revit.App</FullClassName>
+    <VendorId>TRST</VendorId>
+    <VendorDescription>Titik Rancang Studio</VendorDescription>
+  </AddIn>
+</RevitAddIns>

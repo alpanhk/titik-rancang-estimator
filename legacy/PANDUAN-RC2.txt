@@ -1,0 +1,22 @@
+TITIK RANCANG 5D   |   REVIT 2027   |   RC2
+Panduan mulai cepat   •   13 Desember 2026
+
+A. Mencoba tanpa menyentuh proyek kerja
+1. Buka Latihan-5D.rvt. Lihat 3D Views › TR 5D - KONTROL ZONA. Dinding jingga belum memiliki zona. Dinding abu-abu dikecualikan. Filter warna memeriksa isian di kategori schedule template, bukan seluruh validitas estimasi. Lihat juga Schedules › TR 5D - Dinding.
+2. Titik Rancang › Panel volume › Seluruh proyek › Ambil volume › Buka estimator. Tanpa Revit, buka aplikasi RC2 dan pilih Model Revit › Buka data Revit › snapshot.json dari folder latihan. Sorot hanya berfungsi dengan sesi Revit yang aktif.
+3. Di Model Revit pilih Periksa kesiapan model dan aktifkan Rekap per zona. Periksa muka sisi dalam. Tiga dinding dimodelkan, dua masuk perhitungan. Dinding dengan bukaan berukuran 10 × 3 dikurangi 1 × 2 menghasilkan 28 m². Dinding kedua 30 m². Dinding ketiga memiliki TR_Exclude aktif dan dilewati. Daftar Schedule dapat tetap menampilkan dinding yang dikecualikan.
+4. Di Pemetaan AHSP buat aturan untuk kategori Dinding, luas sisi dalam (area), satuan m². Pada kolom Parameter 5D ketik TR_WBS=A01. Uji aturan. Hasil 28 m². Ganti dengan TR_FinishInside=CAT-01. Hasil 58 m². Ini dua alternatif untuk latihan. Jangan terapkan keduanya untuk pekerjaan cat yang sama. Pilih AHSP yang tersedia dalam proyek. Kode CAT-01 hanya contoh.
+5. Pilih dinding kedua di Revit. Gunakan Isi data 5D › Zona, isikan Z02, periksa jumlah elemen sebelum menyetujui. Ambil ulang volume. Gunakan Save As untuk menyimpan latihan secara terpisah.
+
+B. Model lama
+Model tanpa parameter tambahan tetap dapat diukur. Untuk memasang parameter, buka proyek induk, klik Parameter 5D dan periksa daftar yang akan ditambah. Pilih Tidak untuk membatalkan. Nama yang bertabrakan dengan definisi lain perlu diperiksa. Ikatan kategori yang sudah ada tidak diperluas otomatis. Perintah ini memakai file definisi di samping DLL dan memulihkan lokasi shared parameters sebelumnya. Periksa hasil sebelum menyimpan RVT. File tautan perlu dibuka sendiri bila memerlukan perubahan.
+Isi data 5D bekerja pada instance terpilih dalam proyek utama dan melewati nilai terisi. Untuk nilai Type gunakan Edit Type, duplikasi tipe terlebih dahulu bila perubahan hanya berlaku pada sebagian elemen. Harga serta koefisien tetap dikelola di estimator.
+
+C. Proyek baru
+File › New › Project › Browse. Pilih salah satu RTE dan buat Project. Gunakan Integrated untuk contoh lintas disiplin. Architecture memuat schedule dinding, pintu, jendela dan lantai. Structure memuat kolom struktur, rangka struktur dan fondasi. MEP memuat pipa, ducting dan konduit. Integrated memuat sepuluh schedule tersebut. Template dikembangkan dari template metrik Autodesk yang tersedia secara lokal. Tinjau satuan, tipe dan pustaka kantor sebelum penggunaan produksi. Jangan distribusikan ulang konten pustaka sebelum meninjau lisensinya.
+
+D. Kamus parameter opsional
+Type / TR_ClassCode untuk klasifikasi elemen, TR_Assembly untuk paket pekerjaan, TR_Specification untuk spesifikasi, TR_FinishInside dan TR_FinishOutside untuk sisi dinding. TR_Assembly berbeda dari Assembly Code bawaan Revit.
+Instance / TR_Zone untuk zona, TR_Building untuk gedung, TR_WBS untuk kelompok pekerjaan, TR_Notes untuk catatan dan TR_Exclude untuk pengecualian. Saat kosong TR_Zone mengikuti Zona atau Zone lama jika tersedia.
+Satu aturan menerima satu pasangan parameter 5D dengan nilai persis. Gabungkan dengan filter kategori, tipe, level, material dan zona bila perlu. Simpan aturan setelah ditinjau. Parameter tidak otomatis menetapkan harga atau menulis AHSP ke model.
+Perubahan TR_Exclude membuat elemen dilewati pada pengukuran baru. Untuk RAB lama, tinjau sumber hilang dan revisi secara eksplisit. Periksa lingkup, fase, opsi desain, tautan serta Schedule pembanding. Koneksi langsung memerlukan Revit 2027 dibuka ulang setelah pemasangan.

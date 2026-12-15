@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UseWPF>true</UseWPF>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\BarData.cs" Link="BarData.cs"/>
+    <Reference Include="RevitAPI" HintPath="C:\Program Files\Autodesk\Revit 2027\RevitAPI.dll" Private="false" />
+    <Compile Include="..\Exchange.cs" Link="Exchange.cs" />
+    <Compile Include="..\EstimatorPane.xaml.cs" Link="EstimatorPane.xaml.cs"/>
+    <Page Include="..\EstimatorPane.xaml" Link="EstimatorPane.xaml"/>
+  </ItemGroup>
+</Project>

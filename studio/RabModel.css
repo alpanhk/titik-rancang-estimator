@@ -1,0 +1,114 @@
+/* RabModel (MODEL) — gaya scoped .rabm- untuk zona model kanan 39%.
+   Pohon memakai kelas .rv-tree* lama (ModelTree); aturan di bawah .rabm-zone
+   hanya melengkapi/override lokal agar label tidak terpotong pada pane sempit. */
+.rabm-zone{display:flex;flex-direction:column;gap:6px;min-width:0;width:100%;color:#20384a;font-size:12.5px;background:#fff;border:1px solid #c9d6df;border-radius:6px;padding:8px 9px;container-type:inline-size}
+.rabm-zone button:focus-visible,.rabm-zone input:focus-visible,.rabm-zone select:focus-visible,.rabm-zone [tabindex]:focus-visible{outline:2px solid #2456a6;outline-offset:1px}
+.rabm-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap;min-width:0}
+.rabm-title{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;min-width:0}
+.rabm-title strong{font-size:13.5px;color:#17476e}
+.rabm-modelid{font-size:11.5px;font-weight:650;color:#2456a6;background:#e8eff7;border:1px solid #c4d3e6;border-radius:999px;padding:1px 8px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rabm-sumber{font-size:11px;color:#5b7484;overflow-wrap:anywhere}
+.rabm-tools{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.rabm-btn{padding:4px 8px;font-size:11.5px;border-radius:5px;border:1px solid #b9c9d6;background:#fff;color:#2c4b63;cursor:pointer;white-space:nowrap}
+.rabm-btn:hover:not(:disabled){border-color:#2456a6;color:#2456a6;background:#eef3fa}
+.rabm-btn-utama{background:#2456a6;border-color:#2456a6;color:#fff;font-weight:650}
+.rabm-btn-utama:hover:not(:disabled){background:#1d4482;color:#fff}
+.rabm-btn-kecil{padding:3px 8px;font-weight:700}
+.rabm-btn:disabled{opacity:.5;cursor:not-allowed}
+.rabm-terpilih{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin:0;border-top:1px solid #e3ecf2;padding-top:5px;min-width:0}
+.rabm-terpilih-label{font-weight:650;color:#17476e;overflow-wrap:anywhere;min-width:0}
+.rabm-jumlah{color:#5b7484;font-size:11.5px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rabm-status{margin:0;color:#3d5a73;font-size:12px;overflow-wrap:anywhere;min-height:1.2em}
+.rabm-peringatan{margin:0;color:#8a5205;background:#fff6e0;border:1px solid #ecd9a8;border-radius:5px;padding:5px 8px;font-size:12px;overflow-wrap:anywhere}
+.rabm-chips{display:flex;gap:5px;flex-wrap:wrap}
+.rabm-chip{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:#17476e;background:#eaf1f9;border:1px solid #c4d3e6;border-radius:999px;padding:2px 9px;overflow-wrap:anywhere}
+.rabm-chip-x{border:0;background:none;color:#17476e;font-size:14px;line-height:1;cursor:pointer;padding:0 1px}
+.rabm-body{display:flex;gap:8px;align-items:stretch;min-width:0;height:clamp(320px,54vh,540px)}
+.rabm-treepane,.rabm-viewpane{display:flex;flex-direction:column;min-width:0;min-height:0;border:1px solid #d7e1ea;border-radius:6px;background:#fbfdff;overflow:hidden}
+.rabm-treepane{flex:0 0 clamp(138px,35%,182px)}
+.rabm-viewpane{flex:1 1 auto}
+.rabm-panehead{display:flex;flex-direction:column;gap:1px;padding:6px 8px;border-bottom:1px solid #e3ecf2;background:#f5f9fc;flex:0 0 auto}
+.rabm-panehead strong{font-size:12.5px;color:#17476e}
+.rabm-panehead span{font-size:10.5px;color:#748795;overflow-wrap:anywhere}
+.rabm-treepane>div:last-child,.rabm-viewpane>.rabviewer,.rabm-viewpane>.rabm-kosong{flex:1 1 auto;min-height:0;overflow-y:auto}
+.rabm-kosong{margin:0;padding:14px 12px;color:#415d74;font-size:12.5px}
+.rabm-kosong strong{display:block;color:#17476e;font-size:13px;margin-bottom:5px}
+.rabm-kosong p{margin:0 0 9px;overflow-wrap:anywhere}
+.rabm-kosong-kecil{margin:0;padding:10px;color:#5b7484;font-size:12px;overflow-wrap:anywhere}
+.rabm-langkahjudul{margin:0 0 3px;font-weight:650;color:#17476e}
+.rabm-langkah{margin:0 0 9px;padding-left:17px;color:#415d74;font-size:12px}
+.rabm-langkah li{margin:2px 0;overflow-wrap:anywhere}
+
+/* ModelTree lama di dalam pane sempit (Labels13F/F2): nama SATU baris ellipsis —
+   label utuh tetap di title + nama aksesibel (ModelTree.tsx); hierarki indent/
+   garis ul/berat huruf per kedalaman dipertahankan, tanpa patah tengah kata. */
+.rabm-zone .rv-tree{max-height:none;overflow:visible;padding:6px 7px 8px;font-size:12px}
+.rabm-zone .rv-tree-meta{margin:0 0 6px;color:#48617a;font-size:11px;overflow-wrap:anywhere}
+.rabm-zone .rv-tree ul{list-style:none;margin:0;padding-left:12px;border-left:1px solid #d3e0e8}
+.rabm-zone .rv-tree>ul{padding-left:0;border-left:0}
+.rabm-zone .rv-tree li{margin:1px 0;min-width:0}
+.rabm-zone .rv-tree-node{display:flex;align-items:center;gap:2px;min-width:0}
+.rabm-zone .rv-tree-toggle{flex:0 0 auto;width:20px;padding:2px 0;color:#17557f;background:none;border:0;cursor:pointer;font:inherit}
+.rabm-zone .rv-tree-name{flex:1 1 auto;min-width:0;text-align:left;background:none;border:0;color:#173553;cursor:pointer;font:inherit;font-weight:600;padding:3px 4px;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;line-height:1.3}
+.rabm-zone .rv-tree-name:hover{background:#e3eff8}
+.rabm-zone .rv-tree-static{cursor:default;font-weight:600}
+.rabm-zone .rv-tree-d1 .rv-tree-name{font-weight:550}
+.rabm-zone .rv-tree-d2 .rv-tree-name{font-weight:400;color:#335069}
+.rabm-zone .rv-tree-count{flex:0 0 auto;color:#6b8398;font-size:10.5px;white-space:nowrap}
+.rabm-zone .rv-tree-elem{display:block;width:100%;text-align:left;background:none;border:0;color:#17557f;cursor:pointer;font:inherit;font-size:11.5px;padding:3px 6px;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;line-height:1.3}
+.rabm-zone .rv-tree-elem:hover{background:#e3eff8}
+.rabm-zone .rv-tree-elem.on{background:#cfe5f8;color:#0b3d66;font-weight:700}
+
+/* RabViewer: wadah zoom/pan di atas kanvas ringan (path per elemen, Lite13). */
+.rabviewer{position:relative;overflow:hidden;background:#fbfdff}
+.rabviewer-garis{stroke:#8aa3b8;stroke-width:1.4;stroke-linecap:round}
+.rabviewer-garis-aktif{stroke:#1d6fb8;stroke-width:2.8;stroke-linecap:round}
+.rabviewer-hit{stroke:transparent;stroke-width:12;pointer-events:stroke;cursor:pointer}
+.rabviewer-hit:hover{stroke:rgba(29,111,184,.25)}
+.rabviewer:focus-visible{outline:2px solid #2456a6;outline-offset:-2px}
+.rabviewer-zoom{will-change:transform}
+.rabviewer-hint{margin:0;padding:4px 9px;color:#61798d;font-size:11px;border-top:1px solid #e3ecf3;background:#f5f9fc;text-align:center}
+
+/* Dialog pratinjau revisi dimensi. */
+.rabm-overlay{position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:rgba(23,40,51,.45);padding:12px}
+.rabm-dialog{width:min(580px,95vw);max-height:90vh;overflow:auto;background:#fff;border:1px solid #b9c9d4;border-radius:8px;box-shadow:0 18px 50px rgba(16,36,54,.28);padding:13px 15px;display:flex;flex-direction:column;gap:9px;color:#20384a;font-size:12.5px}
+.rabm-dhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.rabm-dhead strong{font-size:14px;color:#17476e}
+.rabm-note{color:#5b7484;font-size:12px;margin:0;overflow-wrap:anywhere}
+.rabm-error{color:#9a3b06;font-weight:650;font-size:12.5px;margin:0;overflow-wrap:anywhere}
+.rabm-revfields{display:flex;gap:10px;flex-wrap:wrap}
+.rabm-dialog label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:#33465c}
+.rabm-dialog input,.rabm-dialog select{padding:7px 9px;border:1px solid #c9d6df;border-radius:6px;font-size:13px;background:#fff;color:#20384a;font-variant-numeric:tabular-nums}
+.rabm-revscroll{overflow:auto;border:1px solid #d7e1ea;border-radius:6px}
+.rabm-revtable{border-collapse:collapse;width:100%;font-size:12px;font-variant-numeric:tabular-nums}
+.rabm-revtable th,.rabm-revtable td{padding:5px 8px;border-bottom:1px solid #e3ecf2;text-align:right;vertical-align:top}
+.rabm-revtable th{background:#f5f9fc;color:#17476e;text-align:right;white-space:nowrap}
+.rabm-revtable th:first-child,.rabm-revtable td:first-child{text-align:left;overflow-wrap:anywhere}
+.rabm-revtable td small{color:#748795}
+.rabm-revtotal td{font-weight:700;color:#17476e;background:#eef3fa}
+.rabm-dactions{display:flex;justify-content:flex-end;gap:7px;flex-wrap:wrap;margin-top:2px}
+
+/* Zona sempit (39% dari jendela 1280/1366): beri pohon ruang nama yang terbaca
+   tanpa memotong area viewer — indentasi dikecilkan, hitungan dipadatkan. */
+@container (max-width:500px){
+  .rabm-treepane{flex-basis:clamp(150px,38%,178px)}
+  .rabm-zone .rv-tree ul{padding-left:8px}
+  .rabm-zone .rv-tree-count{font-size:10px}
+}
+/* Pane sempit (zona 1366/1280): hitungan dipadatkan jadi angka saja secara
+   visual agar nama simpul lebih lapang — kata "elemen" tetap ada untuk
+   teknologi asistif (clip sr-only, bukan display:none) dan kembali tampil
+   utuh pada zona lebar. */
+@container (max-width:560px){
+  .rabm-zone .rv-tree-count{position:relative}
+  .rabm-zone .rv-tree-count-word{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}
+@media(max-width:1150px){
+  .rabm-body{flex-direction:column;height:auto;min-height:0}
+  .rabm-treepane{flex:none;width:auto;height:178px}
+  .rabm-viewpane{min-height:220px}
+}
+@media(max-width:760px){
+  .rabm-head{flex-direction:column}
+  .rabm-terpilih{flex-direction:column;gap:2px}
+}

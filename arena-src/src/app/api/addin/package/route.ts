@@ -1,0 +1,3 @@
+import path from 'node:path';import {readFile} from 'node:fs/promises';
+export const runtime='nodejs';export const dynamic='force-dynamic';
+export async function GET(req:Request){const source=new URL(req.url).searchParams.get('jenis')==='sumber';const name=source?'TitikRancang-Estimator-Sumber.zip':'TitikRancang-Estimator-2027-x64.zip';try{const file=await readFile(path.join(process.cwd(),'public','unduh',name));return new Response(new Uint8Array(file),{headers:{'Content-Type':'application/zip','Content-Disposition':`attachment; filename="${name}"`,'Content-Length':String(file.length),'X-Content-Type-Options':'nosniff'}});}catch{return new Response('Paket belum tersedia.',{status:404})}}

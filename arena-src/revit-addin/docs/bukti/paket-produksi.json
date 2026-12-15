@@ -1,0 +1,28 @@
+[
+  {
+    "profil": "penawaran",
+    "hasil": "lulus",
+    "berkas": [
+      "Buku-1/B1-06.pdf",
+      "Buku-1/B1-06.xlsx",
+      "indeks.json"
+    ],
+    "sha256": "7c4d36ac5c41906493ef8df4281f1c118ca9a56340f731b48c9d6679b1c93ca4",
+    "unduhan_ulang_identik": true
+  },
+  {
+    "profil": "internal",
+    "hasil": "lulus",
+    "berkas": [
+      "Buku-1/B1-05.pdf",
+      "Buku-1/B1-05.xlsx",
+      "Buku-2/B2-02.pdf",
+      "Buku-2/B2-02.xlsx",
+      "Buku-3/B3-01.pdf",
+      "Buku-3/B3-01.docx",
+      "indeks.json"
+    ],
+    "sha256": "ac47e3f1134f622803f7de00ae5e5f7273c45cd7c316fab335b70004a76a53ef",
+    "unduhan_ulang_identik": true
+  }
+]

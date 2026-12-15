@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RevitAddIns>
+  <AddIn Type="Application">
+    <Name>Titik Rancang Estimator</Name>
+    <Assembly>TitikRancang.Estimator.dll</Assembly>
+    <AddInId>6f1d3a52-9a44-4a0e-9d21-8a0d3c7b5e11</AddInId>
+    <FullClassName>TitikRancang.Estimator.App</FullClassName>
+    <VendorId>TITIKRANCANG</VendorId>
+    <VendorDescription>Titik Rancang Konsultan — RAB, EE, jadwal, Kurva S, dokumen pelaksanaan (Indonesia)</VendorDescription>
+  </AddIn>
+  <ManifestSettings><UseRevitContext>False</UseRevitContext><ContextName>TitikRancang.Estimator.2027</ContextName><UseAllContextsForDependencyResolution>False</UseAllContextsForDependencyResolution></ManifestSettings>
+</RevitAddIns>

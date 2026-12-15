@@ -1,0 +1,126 @@
+/* RabGrid (Kontrak13 §4.1) — gaya scoped rab13g-: hanya di dalam .rab13-grid.
+   Layout Sheet lama (.xl-*) dipakai apa adanya; aturan di sini melengkapinya
+   tanpa bergantung pada leluhur .ws (komposisi SHELL dapat berbeda). */
+.rab13-grid{display:flex;flex-direction:column;gap:6px;min-width:0;min-height:0;height:100%;color:#20384a;font-size:12.5px}
+.rab13-grid .rab13g-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#eef3f6;border:1px solid #cfdbe3;border-radius:6px;padding:6px 8px;flex:none}
+.rab13g-search{display:inline-flex;align-items:center;gap:6px;flex:1 1 200px;max-width:360px;background:#fff;border:1px solid #c9d6df;border-radius:5px;padding:0 4px 0 8px;color:#5b7484}
+.rab13g-search input{flex:1;min-width:0;border:0;padding:6px 0;font-size:12.5px;background:transparent;color:#20384a}
+.rab13g-search input:focus{outline:none}
+.rab13g-search:focus-within{outline:2px solid #2b7cbc;outline-offset:1px}
+.rab13g-search button{display:inline-grid;place-items:center;border:0;background:transparent;color:#5b7484;padding:3px;border-radius:4px;cursor:pointer}
+.rab13g-search button:hover{background:#eef3f6;color:#20384a}
+.rab13g-info{color:#5b7484;font-size:12px;white-space:nowrap}
+.rab13g-total{margin-left:auto;color:#40586b;font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rab13g-total b{color:#17476e;font-size:13px}
+.rab13g-error{background:#fef3f2;border:1px solid #f0b8b0;color:#8c2b1d;border-radius:6px;padding:6px 10px;font-size:12.5px;flex:none}
+.rab13g-empty{margin:0;background:#fff8ec;border:1px solid #ecd9ae;color:#7a5410;border-radius:6px;padding:10px 12px;font-size:12.5px;flex:none}
+.rab13-grid>.xl{flex:1;min-height:0;display:flex;flex-direction:column}
+.rab13-grid .xl-pane{flex:1;min-height:0;max-height:none;overscroll-behavior:contain}
+/* ShellPolish13F (FAIL-2 FinalWin13F): kepala grid lengket di dalam pane bisa
+   tertutup ribbon lengket saat area utama digulir (bagian atas pane tergelincir
+   ke bawah ribbon). Padding atas pane (--rab13-thead-pad, per lebar di
+   r11Shell.css) menggeser posisi diam thead ke bawah; thead Sheet (top:0)
+   menempel di tepi padding-box pane, jadi saat pane tergelincir di bawah ribbon
+   kepala tetap tampil di bawah ribbon sebesar padding itu — tanpa menggeser
+   thead menutupi baris akar saat diam (offset dibayar padding, bukan baris). */
+.rab13-grid .xl-pane{padding-top:var(--rab13-thead-pad,26px)}
+.rab13-grid .xl-pane table{border-collapse:separate;border-spacing:0;width:100%;font-size:12px;font-variant-numeric:tabular-nums}
+.rab13-grid .xl-pane th.rab13g-h-kode{width:104px}
+.rab13-grid .xl-pane th.rab13g-h-sat{width:40px}
+.rab13-grid .xl-pane th.rab13g-h-abcd{width:38px}
+.rab13-grid .xl-pane th.rab13g-h-vol{width:72px}
+.rab13-grid .xl-pane th.rab13g-h-price{width:102px}
+.rab13-grid .xl-pane th.rab13g-h-amt{width:110px}
+.rab13-grid .xl-pane th.rab13g-h-pct{width:56px}
+/* Columns13F: layout AUTO dipertahankan — kolom numerik memanjang mengikuti
+   isi (nowrap di bawah) sehingga angka tidak pernah terpotong; bila jumlah
+   minimum isi > lebar pane, pane .xl-pane yang menggulir internal (overflow
+   sheet.css). Yang dipadatkan hanya Kode (cap + ellipsis + title penuh di td)
+   dan Uraian (menyerap sisa lebar, ellipsis/input-title). Gutter nomor baris
+   Sheet 40px -> 34px (nomor halaman maks 3 digit) menghemat ruang pane sempit. */
+.rab13-grid .xl-pane tr::before{width:34px;min-width:34px;padding:0 2px}
+.rab13-grid .xl-pane td.rab13g-code{max-width:104px}
+.rab13-grid .xl-pane td.rab13g-vol,.rab13-grid .xl-pane td.rab13g-price,.rab13-grid .xl-pane td.rab13g-pct,.rab13-grid .xl-pane td.rab13g-abcd{white-space:nowrap}
+.rab13-grid .xl-pane td.rab13g-name{min-width:0}
+.rab13-grid .xl-pane td .rab13g-input{padding:3px 5px}
+.rab13-grid .xl-pane :is(td,th){padding:3px 6px;border-right:1px solid #dce5eb;border-bottom:1px solid #dce5eb;line-height:1.35;vertical-align:middle;overflow:hidden}
+.rab13-grid .xl-pane th{background:#ebf1f5;color:#324e62;font-size:11px;white-space:nowrap;text-overflow:ellipsis}
+.rab13-grid .xl-pane td.num,.rab13-grid .xl-pane th.num{text-align:right}
+.rab13-grid .xl-pane tbody tr:nth-child(even):not(.rab13g-root):not(.rab13g-section) td{background-color:#f8fbfd}
+.rab13g-root td{background:#dfe9f2;font-weight:600}
+.rab13g-section td{background:#e7edf2;font-weight:600;cursor:pointer}
+.rab13g-section-active td{background:#cfdfec}
+.rab13g-item{cursor:pointer}
+.rab13g-item:hover td{background:#eef5fb}
+.rab13g-selected td{background:#d3e8fb!important}
+.rab13-grid .xl-pane td.rab13g-code{font-variant-numeric:tabular-nums;white-space:nowrap;text-overflow:ellipsis}
+.rab13-grid .xl-pane td.rab13g-unit{text-align:center;color:#526979;white-space:nowrap;text-overflow:ellipsis}
+.rab13-grid .xl-pane td.rab13g-abcd{color:#66798a;font-size:11.5px}
+.rab13-grid .xl-pane td.rab13g-amt{white-space:nowrap}
+.rab13g-seg{display:inline-flex;align-items:center;gap:4px;min-width:0;max-width:100%}
+.rab13g-segname{min-width:0}
+.rab13g-chev{display:inline-grid;place-items:center;width:18px;height:22px;flex:none;border:0;background:transparent;color:#486579;border-radius:4px;cursor:pointer;padding:0}
+.rab13g-chev:hover{background:#dbe9f3}
+.rab13g-folder{display:inline-flex;flex:none;color:#a97b2f}
+.rab13g-segname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rab13g-root{cursor:pointer}
+.rab13-grid .xl-pane tr:focus-visible{outline:2px solid #2b7cbc;outline-offset:-2px}
+.rab13g-group-picked td{background:#e2f0e9!important}
+.rab13-grid .xl-pane tr.rab13g-group-picked td:first-child{box-shadow:inset 3px 0 0 #0f766e}
+.rab13g-namecell{display:flex;align-items:center;gap:6px;min-width:0}
+.rab13g-namecell .rab13g-input{flex:1;min-width:0}
+.rab13g-namecell .rab13g-name-ro{flex:1;min-width:0}
+.rab13g-ahspchip{flex:none;font-size:10px;font-weight:700;letter-spacing:.02em;color:#17476e;background:#e8f1f8;border:1px solid #a9cbe8;border-radius:4px;padding:1px 6px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rab13g-chip{flex:none;font-size:10.5px;font-weight:600;color:#486579;background:#fff;border:1px solid #b9ccd8;border-radius:20px;padding:0 5px;white-space:nowrap}
+.rab13g-name-ro{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.rab13g-num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.rab13g-input{width:100%;min-width:0;border:1px solid transparent;background:transparent;border-radius:4px;padding:3px 5px;font:inherit;color:inherit}
+.rab13g-input:hover{border-color:#c9d6df;background:#fff}
+.rab13g-input:focus{border-color:#2b7cbc;background:#fff;outline:2px solid #2b7cbc;outline-offset:0}
+.rab13g-input[aria-invalid="true"]{border-color:#d9534f;background:#fef3f2}
+.rab13-grid .xl-pane td.rab13g-vol .rab13g-input,.rab13-grid .xl-pane td.rab13g-price .rab13g-input{text-align:right}
+.rab13-grid button:focus-visible,.rab13-grid input:focus-visible{outline:2px solid #2b7cbc;outline-offset:1px}
+.rab13g-pager{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;color:#526979;flex:none}
+.rab13g-pager .sbtn{padding:4px 10px}
+@media(max-width:1500px){
+  /* Columns13F (≤1500px, pane dua kolom ±735–788px): lebar preferensi ramping
+     + lantai min-width. Selektor sengaja lebih spesifik dari override SHELL
+     di RabWorkspace.css (.rab13-root .rab13-grid .xl-pane th.* = 0-4-1) —
+     tabel th = 0-4-2 — agar GRID pemilik lebar kolom ini menang tanpa
+     menyunting berkas SHELL. Di luar .rab13-root (harness lama) aturan dasar
+     di atas tetap berlaku. */
+  .rab13-root .rab13-grid .xl-pane table th.rab13g-h-kode{width:84px;min-width:64px}
+  .rab13-root .rab13-grid .xl-pane table th.rab13g-h-sat{width:34px;min-width:34px}
+  .rab13-root .rab13-grid .xl-pane table th.rab13g-h-abcd{width:26px;min-width:24px}
+  .rab13-root .rab13-grid .xl-pane table th.rab13g-h-vol{width:56px;min-width:56px}
+  .rab13-root .rab13-grid .xl-pane table th.rab13g-h-price{width:122px;min-width:122px}
+  .rab13-root .rab13-grid .xl-pane table th.rab13g-h-amt{width:100px;min-width:80px}
+  .rab13-root .rab13-grid .xl-pane table th.rab13g-h-pct{width:46px;min-width:44px}
+  .rab13-grid .xl-pane td.rab13g-code{max-width:84px}
+}
+/* Lantai kolom Harga di semua lebar: input harga 17 karakter terformat
+   (mis. Rp794.579.000.000 pada data Lampung) harus tampil utuh di dalam
+   input — kolom memanjang lewat lantai ini, bukan memotong digit. */
+.rab13-grid .xl-pane td.rab13g-price{min-width:122px}
+.rab13-grid .xl-pane td.rab13g-vol{min-width:56px}
+@media(min-width:1281px) and (max-width:1500px){
+  /* Pane dua kolom 1366 (±788px): Uraian di-cap agar Kode/A–D/Harga yang
+     panjang tidak mendorong %BIM/%Biaya keluar pane; uraian terpotong
+     hanya ellipsis ber-title (input dapat difokus/digulir). */
+  .rab13-grid .xl-pane td.rab13g-name{max-width:166px}
+  .rab13-grid .xl-pane td.rab13g-code{max-width:76px}
+}
+@media(min-width:1151px) and (max-width:1280px){
+  /* Pane dua kolom 1280 (±735px, paling sempit): cap Uraian + Kode lebih
+     ketat agar total minimum 12 kolom muat tanpa gulir-x pane. */
+  .rab13-grid .xl-pane td.rab13g-name{max-width:128px}
+  /* Chip hitungan bab disembunyikan hanya di pita tersempit ini agar nama bab
+     (uraian) terbaca di pane ±735px; chip tampil lagi di luar pita ini
+     (≤1150 satu kolom, ≥1281, dan >1500) — hitungan bab tetap terbaca. */
+  .rab13g-chip{display:none}
+  .rab13-grid .xl-pane td.rab13g-code{max-width:64px}
+}
+@media(max-width:1150px){
+  .rab13g-info{display:none}
+  .rab13g-search{flex-basis:160px}
+}

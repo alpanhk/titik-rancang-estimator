@@ -1,0 +1,20 @@
+TITIK RANCANG ESTIMATOR 4.0 RC1   |   KONTROL BIM 5D
+Panduan penggunaan internal   •   13 Desember 2026
+
+MEMULAI
+Buka proyek .tre3, lalu pilih Simpan sebagai untuk membuat salinan kerja. Versi ini membaca data versi 3.1. Simpan proyek yang telah berisi data Kontrol 5D menggunakan versi 4 agar kolom baru tetap tersedia. Simpan cadangan sebelum membuka proyek di versi lama.
+Untuk penggunaan mandiri, isi pekerjaan beserta dimensi atau kuantitas manual. Untuk model Revit 2027, kirim pengukuran dan periksa setiap usulan pemetaan. Sambungan model diperlukan untuk memeriksa revisi model terkini. Berkas simulasi menyimpan hasil pembacaan terakhir dari model uji sementara.
+
+LANGKAH KERJA
+1. Lengkapi identitas, AHSP, harga, volume dan RAP per satuan. Periksa bekisting dan pembesian terpisah.
+2. Di Jadwal & progres, bagi volume ke minggu pelaksanaan. Pastikan jumlah alokasi sama dengan volume pekerjaan. Tetapkan baseline sebelum revisi. Catat opname dengan bukti pada baseline yang berlaku.
+3. Buka Kontrol 5D melalui Ringkasan. Perubahan biaya membandingkan revisi kerja dengan baseline terakhir, sebelum pajak dan tambahan. Kurva S memakai prestasi terhadap baseline. Pekerjaan baru dan yang dihapus tetap terlihat dalam perbandingan.
+4. Di Pengadaan, isi tanggal mulai minggu pertama dengan format YYYY-MM-DD. Pilih bahan, isi stok awal, pesanan tersedia sejak awal, isi kemasan dan jeda hari kalender. Simpan per bahan. Tanggal mulai berlaku bagi seluruh proyek. Sistem mencari awal minggu pertama saat kebutuhan kumulatif melebihi persediaan, kemudian mengurangi jeda. Kekurangan total dibulatkan ke atas dalam kemasan. Tanggal tidak ditampilkan jika jadwal belum sesuai. Hanya komponen Bahan dalam AHSP yang masuk perhitungan. Pembelian besi memakai Rekap Besi. Tidak ada pesanan dikirim ke pemasok.
+5. Di Kas mingguan, masukkan rencana penerimaan dan rekap aktual. Centang nilai untuk mengisinya. Nol berarti sudah diperiksa. Nilai aktual masuk dan keluar wajib berpasangan dengan bukti. Saldo kumulatif dimulai dari nol. Jika satu minggu kosong, saldo berikutnya dikosongkan sampai dilengkapi. Rencana keluar memerlukan RAP dan alokasi lengkap.
+6. Administrasi memuat Harian, Gambar, Material, Inspeksi, RFI, Instruksi, Ketidaksesuaian, Perubahan, K3 dan Serah Terima. Pilih jenis, isi data dan simpan sebelum berpindah. Klik baris untuk mengubahnya. Bukti berupa nomor atau lokasi berkas. Data yang belum disimpan pada formulir dapat hilang saat berpindah pilihan.
+7. Di Perubahan, pilih Ambil selisih dari baseline. Periksa volume, alasan, dampak waktu, biaya dan bukti sebelum menambah catatan. Nilai adalah salinan saat pengambilan. Catatan berstatus Usulan tidak mengubah RAB dan belum berarti disetujui.
+8. Di Dokumen, ekspor buku Excel. Data dari aplikasi disalin ke laporan. Ubah sumber di aplikasi dan ekspor ulang setelah revisi. Perubahan manual pada workbook hasil ekspor tidak disinkronkan kembali. Status, tanggal kebutuhan dan register mengikuti data saat ekspor. Gunakan berkas baru agar anotasi lama aman.
+
+CONTOH
+Proyek Simulasi-5D.tre3 menggunakan pengukuran uji, harga ilustratif, periode tiga minggu, opname minggu pertama dan bukti fiktif. Cat 81 m² memerlukan 20,25 liter. Dengan stok awal 5 liter serta pesanan tersedia 2 liter, kekurangan 13,25 liter berarti tiga kemasan 5 liter. Kebutuhan melewati persediaan pada minggu kedua, 11 Januari 2027. Jeda empat hari menghasilkan batas pemesanan 7 Januari 2027.
+Simulasi tidak mewakili harga pasar, persetujuan kontrak atau dokumen proyek nyata.

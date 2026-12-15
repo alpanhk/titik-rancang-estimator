@@ -1,0 +1,23 @@
+TITIK RANCANG 5D   /   4.0 RC3   •   13 Desember 2026
+Panduan uji internal
+
+1   Mengukur model
+Buka salinan Rumah-Latihan.rvt pada Revit 2027. Panel volume dapat memeriksa elemen terpilih atau seluruh proyek. Klik sebuah baris untuk melihat dasar pengukuran dan petunjuk menurut kategori. Buka estimator untuk membawa hasil pembacaan ke aplikasi Windows.
+Untuk latihan tanpa Revit, buka Rumah-Latihan.tre3. Model Revit › Buka data Revit dapat membaca snapshot.json pendamping. Tombol Sorot memerlukan sesi Revit aktif. Jika model dipindahkan, periksa identitas sebelum menautkan ulang.
+
+2   Memeriksa pekerjaan
+Aktifkan Periksa kesiapan model. Persentase menunjukkan proporsi elemen yang diterima tanpa catatan untuk opsi terpilih. Tidak mengukur kelengkapan seluruh proyek. Kemiripan diuji dari kumpulan tepi kategori sama yang dibulatkan ke mm, jika tersedia. Bentuk berimpit sebagian atau tepi yang tidak terkirim bisa terlewat. Periksa tautan dan fase sebelum mengambil keputusan. Tidak ada penghapusan otomatis.
+Di Pemetaan AHSP pilih Pustaka pekerjaan, lalu buka Aturan kustom dan pustaka. Tentukan tipe atau material untuk membatasi lingkup. Uji aturan, cocokkan satuan, analisis dan sumber. Misalnya tiga jenis penutup lantai untuk bidang sama adalah alternatif. Pilih satu sesuai spesifikasi. Pustaka merupakan daftar metode ukur awal tanpa harga baku.
+
+3   RAB
+Salin enam kolom dari Excel, tanpa kepala tabel. Tempel ke RAB & volume › Tempel baris dari Excel. Gunakan urutan WBS, kelompok, uraian, satuan, volume, harga langsung. Angka tanpa pemisah ribuan, desimal koma. Gunakan tab sebagai pemisah kolom. WBS harus unik. Periksa pratinjau lalu setujui. Pekerjaan baru ini memakai harga langsung dan tidak menghasilkan rincian bahan AHSP.
+Gunakan filter kelompok untuk mempersempit tabel. Urungkan dan Ulangi bekerja untuk sepuluh perubahan proyek selama sesi. Sesudah Simpan proyek, perubahan membuat revisi baru. Riwayat membuka revisi terdahulu. Ekspor cadangan sebelum memperbarui proyek lama.
+Pilihan EN mengubah navigasi utama. Formulir dan laporan masih memakai bahasa Indonesia. Tombol Gelap dan Terang mengatur tema selama sesi.
+
+4   Cetak
+Buka Dokumen › Pusat cetak. Gunakan Paket estimasi atau pilih lembar sesuai isi proyek. Hanya pilih Bekisting, BBS, Kontrol 5D dan laporan bersyarat lainnya bila datanya tersedia. Indeks mencantumkan workbook lengkap. PDF mengikuti urutan buku Excel. Pilih A4 atau A3, lalu buat PDF dengan nama baru. Microsoft Excel desktop dan Windows PowerShell diperlukan. Tunggu Excel menyelesaikan penyiapan halaman. Periksa halaman dalam penampil PDF, lalu gunakan perintah cetak dengan ukuran aktual. Ekspor Excel tetap menghasilkan satu workbook lengkap.
+Buku contoh mencakup pekerjaan terpilih, bukan harga penawaran. Ukuran rumah 6 × 8 m adalah ukuran garis acuan. Tiga pelat termasuk dak, sepuluh dinding, dua jalur pipa dan dua jalur konduit digunakan dalam latihan. Tidak ada desain struktur lengkap, tangga, kelengkapan pintu, sambungan jaringan, atau pemeriksaan kelayakan konstruksi. Harga dan jadwal hanya ilustrasi.
+
+5   Volume turunan
+Untuk pekerjaan lapisan seperti urugan pasir atau lantai kerja, pilih sumber luas, tentukan zona yang sesuai dan masukkan tebal dalam mm. Misalnya 48 m² × 50 mm ÷ 1000 menghasilkan 2,4 m³. Tebal latihan bukan rekomendasi desain. Jangan memilih seluruh pelat termasuk lantai atas dan dak jika pekerjaan hanya di lantai dasar. Periksa pratinjau dan harga per m³ sebelum menerapkan. Setelah model diubah, baca ulang untuk memperbarui nilai. Jangan menduplikasi pekerjaan yang sudah dimodelkan.
+Pengadaan, Bahan, Tenaga dan Alat menggunakan komponen analisis yang dirujuk pekerjaan. Volume nol tetap perlu ditinjau. Harga langsung tanpa AHSP tidak otomatis menghasilkan rincian kebutuhan.
