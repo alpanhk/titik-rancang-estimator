@@ -1,5 +1,7 @@
 # Titik Rancang Estimator • Studio R17
 
+[**Analisis tiga video untuk Arena**](outputs/analisis-video/README.md) · [Atlas PDF](outputs/analisis-video/Atlas.pdf) · 48 cuplikan CIVIL STUDIO, Open BIM Quantities dan Plexos Project.
+
 [**Mulai di sini untuk agen browser**](ARENA.md) · [Audit lengkap PDF](outputs/Audit%20Estimator%20R17%20-%2015%20Desember%202026/Audit-Estimator-R17.pdf) · [Unduh seluruh repositori](https://github.com/alpanhk/titik-rancang-estimator/archive/refs/heads/main.zip)
 
 R17 adalah aplikasi estimator Windows offline berbasis Rust, React dan Tauri. Kode utama ada di akar repositori. Dokumen audit 15 Desember 2026 memisahkan temuan dari usulan yang masih memerlukan persetujuan.

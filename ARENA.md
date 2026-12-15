@@ -1,5 +1,7 @@
 # Panduan Arena melalui browser
 
+[**Analisis tiga video untuk Arena**](outputs/analisis-video/README.md) · [Atlas PDF](outputs/analisis-video/Atlas.pdf) · 48 cuplikan CIVIL STUDIO, Open BIM Quantities dan Plexos Project.
+
 Gunakan branch main. Untuk menganalisis Studio R17, buka kode pada akar repositori. Folder arena-src adalah aplikasi web pendamping versi terdahulu. Folder legacy menyimpan kode awal Titik Rancang Estimator.
 
 ## Alur peninjauan
