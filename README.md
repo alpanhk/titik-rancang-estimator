@@ -16,3 +16,7 @@ R17 adalah aplikasi estimator Windows offline berbasis Rust, React dan Tauri. Ko
 | Referensi historis | [Estimator terdahulu](legacy), [web Next.js dan add-in v2](arena-src) |
 
 Lihat [petunjuk pengembangan](ARENA.md) sebelum membangun. [BUILD.md](BUILD.md) mencakup juga instruksi historis untuk lingkungan internal. Database dan proyek operasional tidak didistribusikan.
+
+## Arena NEXT
+
+Sumber Estimator NEXT (demo offline `next/Demo-Next.html` + sumber Next/React di folder `next/`) dan brief tahap N1–N6 tersedia di [docs/arena-next/README.md](docs/arena-next/README.md). Panduan demo: [next/BACA-DULU.md](next/BACA-DULU.md).

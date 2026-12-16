@@ -44,3 +44,9 @@ Web pendamping menggunakan Node, PostgreSQL kosong khusus pengujian dan DATABASE
 - [12-Roadmap.md](outputs/Audit%20Estimator%20R17%20-%2015%20Desember%202026/12-Roadmap.md)
 - [Audit-Estimator-R17.pdf](outputs/Audit%20Estimator%20R17%20-%2015%20Desember%202026/Audit-Estimator-R17.pdf)
 - [Paket-Audit-Estimator-R17.zip](outputs/Audit%20Estimator%20R17%20-%2015%20Desember%202026/Paket-Audit-Estimator-R17.zip)
+
+## Arena NEXT (sumber browser Next-Final)
+
+- [docs/arena-next/README.md](docs/arena-next/README.md) — titik masuk, registry ZIP tahap terakhir, status, dan skenario validasi
+- [docs/arena-next/PROMPT.md](docs/arena-next/PROMPT.md) — format prompt siap salin tiap tahap
+- [next/BACA-DULU.md](next/BACA-DULU.md) — panduan demo offline; sumber di [next/src](next/src), bundle di [next/Demo-Next.html](next/Demo-Next.html)
