@@ -11,13 +11,14 @@ const FILES = {
   "src/domain/types.ts": "domain/types.ts",
   "src/domain/volume.ts": "domain/volume.ts",
   "src/domain/compute.ts": "domain/compute.ts",
+  "src/domain/n3canonical.ts": "domain/n3canonical.ts",
   "src/domain/integration.ts": "domain/integration.ts",
   "src/data/master.ts": "data/master.ts",
 };
 const REWRITES = [
   [/from\s+"@\/data\/master"/g, 'from "../data/master.ts"'],
   [/from\s+"@\/domain\/(types|compute|volume|integration)"/g, 'from "../domain/$1.ts"'],
-  [/from\s+"\.\/(types|compute|volume|integration)"/g, 'from "./$1.ts"'],
+  [/from\s+"\.\/(types|compute|volume|integration|n3canonical)"/g, 'from "./$1.ts"'],
 ];
 
 const fails = [];

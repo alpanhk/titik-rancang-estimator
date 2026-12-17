@@ -19,17 +19,17 @@ export const PRESETS: Preset[] = [
     name: "Estimasi",
     desc: "RAB seluas mungkin, rincian di bawah, tanpa BIM",
     build: () =>
-      L(col([73, 27], g("doc.rab"), g("tool.ahsp", "tool.vol", "tool.valid", "tool.note")), [
-        { panel: "tool.nav", side: "left", size: 290 },
+      L(col([76, 24], g("doc.rab"), g("tool.ahsp", "tool.vol", "tool.valid", "tool.note")), [
+        { panel: "tool.nav", side: "left", size: 280 },
         { panel: "tool.db", side: "left", size: 380 },
-        { panel: "tool.props", side: "right", size: 310 },
+        { panel: "tool.props", side: "right", size: 300 },
       ]),
   },
   {
     id: "analisa",
     name: "Analisa Harga",
-    desc: "RAB berdampingan dengan AHSP dan database harga",
-    build: () => L(row([38, 38, 24], g("doc.rab"), g("doc.ahsp"), col([58, 42], g("tool.db", "tool.resources"), g("tool.props")))),
+    desc: "RAB berdampingan dengan rincian AHSP dan harga dasar",
+    build: () => L(row([38, 41, 21], g("doc.rab"), g("doc.ahsp"), col([58, 42], g("tool.db", "tool.resources"), g("tool.props")))),
   },
   {
     id: "qto",

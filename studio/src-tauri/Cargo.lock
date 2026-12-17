@@ -2951,6 +2951,33 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
+name = "next_compute"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "next_migrate_copy"
+version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "serde_json",
+ "tr_estimator",
+]
+
+[[package]]
+name = "next_xlsx"
+version = "0.1.0"
+dependencies = [
+ "calamine",
+ "serde",
+ "serde_json",
+ "tr_estimator",
+]
+
+[[package]]
 name = "nohash-hasher"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5128,8 +5155,13 @@ name = "tr_studio"
 version = "5.6.0"
 dependencies = [
  "anyhow",
+ "next_compute",
+ "next_migrate_copy",
+ "next_xlsx",
  "rfd",
+ "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tauri",
  "tauri-build",
  "tr_estimator",

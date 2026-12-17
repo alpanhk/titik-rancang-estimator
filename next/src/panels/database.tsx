@@ -37,6 +37,13 @@ export function DatabaseDoc(_: PanelProps) {
     setPick(code); toast(`${code} dibuat di database proyek; master tidak berubah`);
   };
   const usage=current?ahspUsage(c,current.code):[];
+  const curCalc=current?ahspCalc(current.code,pc,p.priceOv,p):null;
+  const curProblems:string[]=[];
+  if(curCalc?.empty)curProblems.push(`AHSP ${current?.code} belum memiliki komponen — harga satuan Rp0`);
+  if(curCalc&&curCalc.missing.length)curProblems.push(`Komponen hilang: ${curCalc.missing.join(", ")}`);
+  if(curCalc&&curCalc.badCoef.length)curProblems.push(`Koefisien tidak sah: ${curCalc.badCoef.join(", ")}`);
+  if(curCalc?.allZeroCoef)curProblems.push(`Semua koefisien nol: ${current?.comps.map(x=>x[0]).join(", ")}`);
+  if(curCalc&&curCalc.badPrice.length)curProblems.push(`Harga efektif tidak positif: ${curCalc.badPrice.join(", ")}`);
   return <div className="pan">
     <div className="ptool wrap">
       <Database/><b>Database harga</b>
@@ -85,11 +92,12 @@ export function DatabaseDoc(_: PanelProps) {
           <span className="grow"/><button className="btn sm" data-act="clone-ahsp" onClick={clone}><Copy/> Salin ke proyek</button>
           {custom&&<button className="btn sm" onClick={()=>{if(usage.length)return toast(`Masih dipakai ${usage.length} pekerjaan`);mutate("Hapus AHSP proyek",pp=>({...pp,customAhsp:(pp.customAhsp??[]).filter(a=>a.code!==current.code)}));setPick("B.02");}}>Hapus</button>}
         </div>
+        {curProblems.length>0&&<div className="notice" data-ahsp-issues role="alert">{curProblems.join(" · ")} — pekerjaan pemakai AHSP ini ditandai galat dan keluaran final diblokir sampai diperbaiki. Menghapus komponen terakhir dapat dipulihkan dengan undo (Ctrl+Z).</div>}
         {custom?<div className="pan-body">
           <div className="addbar"><select id="db-add-comp" defaultValue={resources[0]?.id}>{resources.map(r=><option key={r.id} value={r.id}>{r.id} · {r.name} ({r.unit})</option>)}</select>
           <button className="btn sm" onClick={()=>{const id=(document.getElementById("db-add-comp") as HTMLSelectElement).value;if(current.comps.some(x=>x[0]===id))return toast("Komponen sudah ada");updateAhsp({comps:[...current.comps,[id,1]]},"Tambah komponen AHSP");}}><Plus/> Komponen</button></div>
           <table className="tbl"><thead><tr><th>Kode</th><th>Komponen</th><th>Jenis</th><th>Sat</th><th className="num">Koefisien</th><th/></tr></thead><tbody>
-          {current.comps.map(([id,coef],i)=>{const r=resources.find(x=>x.id===id);return <tr key={id}><td className="code">{id}</td><td>{r?.name??"Referensi hilang"}</td><td>{r?.kind}</td><td>{r?.unit}</td><td><NumInput value={coef} onCommit={v=>updateAhsp({comps:current.comps.map((x,j)=>j===i?[x[0],Math.max(0,v)]:x)},"Ubah koefisien AHSP")}/></td><td><button className="xbtn" onClick={()=>updateAhsp({comps:current.comps.filter((_,j)=>j!==i)},"Hapus komponen AHSP")}><Trash2/></button></td></tr>})}
+          {current.comps.map(([id,coef],i)=>{const r=resources.find(x=>x.id===id);return <tr key={id} className={cls(!r&&"neg")}><td className="code">{id}</td><td>{r?r.name:<span className="chip warn" data-missing-comp={id}>Referensi hilang: {id}</span>}</td><td>{r?.kind}</td><td>{r?.unit}</td><td><NumInput value={coef} onCommit={v=>updateAhsp({comps:current.comps.map((x,j)=>j===i?[x[0],Math.max(0,v)]:x)},"Ubah koefisien AHSP")}/></td><td><button className="xbtn" onClick={()=>{const last=current.comps.length===1;updateAhsp({comps:current.comps.filter((_,j)=>j!==i)},"Hapus komponen AHSP");if(last)toast("Komponen terakhir dihapus — AHSP kini kosong (galat; final diblokir). Ctrl+Z untuk memulihkan.");}}><Trash2/></button></td></tr>})}
           </tbody></table><AhspTable code={current.code} pct={pc} priceOv={p.priceOv}/>
         </div>:<AhspTable code={current.code} pct={pc} priceOv={p.priceOv}/>}
         <div className="sub-h pad-x">Satu AHSP dipakai {usage.length} pekerjaan</div>

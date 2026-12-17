@@ -3,7 +3,8 @@ import { useMemo, useState } from "react";
 import { Box, Camera, Check, FileUp, Link2, RefreshCw, Search, TriangleAlert } from "lucide-react";
 import { cls } from "@/core/cls";
 import { fmt } from "@/core/format";
-import { BIM_CATS, RULES, diffModel, elementSignature, matchEls, measureEl, modelForProject, parseIfcStep, validateConnector, volRowsFor } from "@/domain/bim";
+import { validateAndApplySnapshot } from "@/adapters/n5Snapshot";
+import { BIM_CATS, RULES, diffModel, elementSignature, matchEls, measureEl, modelForProject, parseIfcStep, ruleFor, validateConnector, volRowsFor } from "@/domain/bim";
 import { classifyImport, exactSignature, findCandidates, planBimSync, type SyncMode } from "@/adapters/bim";
 import { projectAhsp } from "@/domain/compute";
 import type { ElFilter, Project, WorkItem } from "@/domain/types";
@@ -23,6 +24,17 @@ export function BimCenterDoc(_:PanelProps){
   const [cat,setCat]=useState("Semua"),[level,setLevel]=useState("Semua"),[q,setQ]=useState("");
   const [target,setTarget]=useState("");
   const model=useMemo(()=>modelForProject(p),[p]);
+  const items=p?.items;
+  const rules=p?.bim?.rules;
+  const proposals=useMemo(()=>{
+    if(!items)return [];
+    const dims=new Map<string,ElFilter>();
+    model.forEach(e=>{if((cat==="Semua"||e.cat===cat)&&(level==="Semua"||e.level===level))dims.set(`${e.cat}|${e.type}|${e.level}`,{cat:e.cat,type:e.type,level:e.level})});
+    return [...dims.values()].flatMap(f=>RULES.filter(r=>r.cat===f.cat).filter(r=>rules?.find(x=>x.id===r.id)?.enabled!==false).map(rule=>{
+      const ov=rules?.find(x=>x.id===rule.id), els=matchEls(f,model), qty=els.reduce((s,e)=>s+measureEl(e,rule.measure,ov?.steelRatio),0), sig=exactSignature(f,rule.measure);
+      return {key:sig,f,rule,ov,els,qty,existing:findCandidates(items,f,rule.measure),measure:rule.measure,ahsp:ov?.ahsp||rule.ahsp,unit:rule.unit,steelRatio:ov?.steelRatio};
+    }));
+  },[model,cat,level,items,rules]);
   if(!p||!c)return null;
   const state=p.bim??{source:"simulated" as const,revision:1};
   const groups=c.rows.filter(r=>r.type==="group");
@@ -31,15 +43,6 @@ export function BimCenterDoc(_:PanelProps){
   const existing=new Map<string,WorkItem[]>();
   p.items.forEach(it=>{const k=exactSignature(it.el,it.measure);if(k)existing.set(k,[...(existing.get(k)??[]),it])});
   const duplicates=[...existing.entries()].filter(([,v])=>v.length>1);
-  const proposals=useMemo(()=>{
-    const dims=new Map<string,ElFilter>();
-    model.forEach(e=>{if((cat==="Semua"||e.cat===cat)&&(level==="Semua"||e.level===level))dims.set(`${e.cat}|${e.type}|${e.level}`,{cat:e.cat,type:e.type,level:e.level})});
-    return [...dims.values()].flatMap(f=>RULES.filter(r=>r.cat===f.cat).filter(r=>state.rules?.find(x=>x.id===r.id)?.enabled!==false).map(rule=>{
-      const ov=state.rules?.find(x=>x.id===rule.id), els=matchEls(f,model), qty=els.reduce((s,e)=>s+measureEl(e,rule.measure,ov?.steelRatio),0), sig=exactSignature(f,rule.measure);
-      return {key:sig,f,rule,ov,els,qty,existing:findCandidates(p.items,f,rule.measure),measure:rule.measure,ahsp:ov?.ahsp||rule.ahsp,unit:rule.unit,steelRatio:ov?.steelRatio};
-    }));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[model,cat,level,p.items,state.rules]);
   const syncPreview=planBimSync(p.items,proposals,"upsert");
   const ambiguousKeys=new Set(syncPreview.skipped.filter(s=>s.reason==="ambiguous").map(s=>s.proposal.key));
   const protectedKeys=new Set(syncPreview.skipped.filter(s=>s.reason==="protected").map(s=>s.proposal.key));
@@ -75,7 +78,34 @@ export function BimCenterDoc(_:PanelProps){
     const text=await file.text();
     const kind=classifyImport(file.name,text);
     if(kind==="step"){const ents=parseIfcStep(text);if(!ents.length)return toast("Berkas STEP/IFC tidak memuat entitas model yang dikenali; impor dibatalkan");mutate("Impor metadata IFC STEP",pp=>({...setBim(pp,{source:"ifc-step",fileName:file.name,ifcEntities:ents,revision:(pp.bim?.revision??1)+1}),hasModel:true}));toast(`${ents.length} entitas IFC dikenali; geometri IFC memerlukan adapter desktop`);return;}
-    if(kind==="json"){try{const v=validateConnector(JSON.parse(text));if(typeof v==="string")return toast(v);mutate("Impor model konektor",pp=>({...setBim(pp,{source:"revit-json",fileName:file.name,elements:v,revision:(pp.bim?.revision??1)+1}),hasModel:true}));toast(`${v.length} elemen konektor terhubung`);}catch{toast("Berkas JSON konektor tidak valid")}return;}
+    if(kind==="json"){
+      let parsed:unknown; try{parsed=JSON.parse(text);}catch{return toast("Berkas JSON konektor tidak valid");}
+      const isSnap=!!parsed&&typeof parsed==="object"&&!Array.isArray(parsed)&&("rows" in (parsed as Record<string,unknown>)||"model_id" in (parsed as Record<string,unknown>));
+      if(isSnap){
+        const ahspFor=(cat:string,m:WorkItem["measure"])=>(m?ruleFor(cat,m)?.ahsp??null:null);
+        const applied=validateAndApplySnapshot(parsed,p.items,{mode:"upsert",ahspFor:(cat,m)=>ahspFor(cat,m)});
+        if(!applied.ok)return toast(`Snapshot Revit ditolak (${applied.errors.length} galat): ${applied.errors.slice(0,2).map(e=>e.message).join("; ")} — tidak ada bacaan diterapkan`);
+        const {validation,result}=applied;
+        const periksa=validation.readings.filter(r=>r.quantity===null).length;
+        mutate("Terapkan bacaan snapshot Revit (tervalidasi N5)",pp=>{
+          const again=validateAndApplySnapshot(parsed,pp.items,{mode:"upsert",ahspFor:(cat,m)=>ahspFor(cat,m)});
+          if(!again.ok)return pp;
+          let items=again.result.items;
+          for(const prop of again.result.creates){
+            const name=`${prop.measure==="beton"?"Beton":prop.measure==="bekisting"?"Bekisting":"Pembesian"} ${prop.f.type??""} ${prop.f.level??""}`.trim();
+            const id=newItemId(); const item:WorkItem={id,level:1,type:"item",name,unit:prop.unit,ahsp:prop.ahsp,el:prop.f,measure:prop.measure,vol:[{id:`${id}-snap`,ket:`Snapshot Revit · ${prop.f.cat}`,kind:"n",n:prop.quantity,src:"bim"}]};
+            const gi=items.findIndex(x=>x.id===targetId);
+            if(gi>=0){item.level=items[gi].level+1;const end=blockEnd(items,gi);items=[...items.slice(0,end),item,...items.slice(end)];}
+            else items=[...items,{id:newItemId(),level:0,type:"group",name:"PEKERJAAN BIM"},item];
+          }
+          const rev=(pp.bim?.revision??1)+1;
+          return {...pp,items,bim:{...(pp.bim??state),source:"revit-json" as const,fileName:file.name,revision:rev,lastSync:Date.now(),snapshot:{revision:rev,signatures:Object.fromEntries(validation.readings.map(r=>[r.uid,r.key])),takenAt:Date.now()}}};
+        });
+        toast(`Snapshot tervalidasi N5: ${validation.readings.length} bacaan aktif (${validation.staleRows.length} stale dikecualikan, ${periksa} Periksa tidak diterapkan) · ${result.applied.length} diperbarui, ${result.creates.length} dibuat, ${result.skipped.length} dilewati aman`);
+        return;
+      }
+      try{const v=validateConnector(parsed);if(typeof v==="string")return toast(v);mutate("Impor model konektor",pp=>({...setBim(pp,{source:"revit-json",fileName:file.name,elements:v,revision:(pp.bim?.revision??1)+1}),hasModel:true}));toast(`${v.length} elemen konektor terhubung`);}catch{toast("Berkas JSON konektor tidak valid")}return;
+    }
     toast("Berkas bukan JSON konektor ({/[) atau IFC STEP (ISO-10303-21) yang valid");
   };
   return <div className="pan">

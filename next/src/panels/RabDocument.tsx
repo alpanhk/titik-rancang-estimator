@@ -3,22 +3,25 @@
 // formula bar, pemilih AHSP, filter cepat, kepadatan baris, zoom, freeze No+Nama.
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPE, type ReactNode } from "react";
 import {
-  ChevronDown, ChevronsDownUp, ChevronsUpDown, ChevronUp, Columns3, Copy, LayoutTemplate, LocateFixed, Plus, Rows2, Search, Trash2, TriangleAlert, ZoomIn, ZoomOut,
+  ChevronDown, ChevronsDownUp, ChevronsUpDown, ChevronUp, Columns3, Copy, LayoutTemplate, LocateFixed, Plus, Rows2, Search, Trash2, TriangleAlert, X, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { cls } from "@/core/cls";
 import { fmt, rp } from "@/core/format";
 import { usePersistScroll } from "@/core/store";
-import { ALL_COLS, COL_MAP, EDITABLE_COLS, cellRaw, selToTSV, analyzePaste, type ColDef, type GridSel } from "./gridIO";
+import { ALL_COLS, COL_MAP, EDITABLE_COLS, cellRaw, selToTSV, analyzePaste, type CellVerValue, type ColDef, type GridSel } from "./gridIO";
 import { AHSP_MAP, TEMPLATE_BAB } from "@/data/master";
 import type { Row } from "@/domain/compute";
-import { ahspCalc, ohpPct, projectAhsp, summarize } from "@/domain/compute";
+import { summaryFromComputeSuccess, useVersionedRows, versionedAnalysisSync, type NextComputeRow, type VersionedSummaryState } from "@/adapters/compute";
+import { projectAhsp } from "@/domain/compute";
 import { parseNumeric } from "@/domain/formula";
+import { exportTaxMarker } from "./exportFiles";
 import { cmdItem } from "@/registry/commands";
 import { appStore, openMenu, toast, type MenuItem } from "@/state/app";
+import { openPanel, revealOpenTab } from "@/state/layout";
 import { duplicateRows, mutate, newItemId, useComputed, useProject } from "@/state/project";
-import { getSel, getUi, pkey, selectItem, setUi, usePUi, useSel, useUi } from "@/state/ui";
+import { getSel, getUi, isLocked, pkey, selectItem, setUi, usePUi, useSel, useUi } from "@/state/ui";
 import {
-  addAndEdit, cancelEdit, commitEdit, getEdit, moveSelected, pasteRows, setAllCollapsed, setVisibleRows,
+  addAndEdit, cancelEdit, commitEdit, getEdit, moveSelected, setAllCollapsed, setVisibleRows,
   RAB_DEFAULT_ORDER, startEdit, toggleCollapse, type EditDraft, gridHooks,
 } from "./rabActions";
 import type { Project } from "@/domain/types";
@@ -41,18 +44,23 @@ interface RowProps {
   collapsed: boolean;
   total: number;
   notes: Record<string, string>;
+  /** Baris kanonis (L95) dari respons versioned yang sama dengan total resmi; null bila mesin belum ok. */
+  vrow: NextComputeRow | null;
+  vok: boolean;
+  /** Label mesin / alasan ketiadaan angka kanonis, untuk title sel harga. */
+  vtitle: string;
 }
-const RowView = memo(function RowView({ r, ri, selCols, activeCol, isActiveRow, colKeys, cols, edit, collapsed, total, notes }: RowProps) {
+const RowView = memo(function RowView({ r, ri, selCols, activeCol, isActiveRow, colKeys, cols, edit, collapsed, total, notes, vrow, vok, vtitle }: RowProps) {
   const g = r.type === "group";
   const sev = r.issues.some((i) => i.sev === "error") ? "error" : r.issues.some((i) => i.sev === "warn") ? "warn" : null;
   const inSel = (ci: number) => !!selCols?.some(([a, b]) => ci >= a && ci <= b);
   const cell = (k: ColDef, ci: number, content: ReactNode, extra?: string, style?: CSSProperties) => (
-    <div key={k.k} data-col={k.k} className={cls("rc", `c-${k.k}`, k.k === "no" && "sk0", k.k === "name" && "sk1", k.num && "num", extra, isActiveRow && activeCol === ci && "cur", inSel(ci) && "insel")} style={style}>
+    <div key={k.k} role="gridcell" data-col={k.k} className={cls("rc", `c-${k.k}`, k.k === "no" && "sk0", k.k === "name" && "sk1", k.num && "num", extra, isActiveRow && activeCol === ci && "cur", inSel(ci) && "insel", edit && edit.col === k.k && edit.error && "has-err")} style={style}>
       {edit && edit.col === k.k ? <CellEditor draft={edit} col={k} list={k.k === "unit" ? "unit-list" : undefined} /> : content}
     </div>
   );
   return (
-    <div className={cls("rr", "abs", g ? `g g${Math.min(r.level, 2)}` : "it", isActiveRow && "sel")} data-row={r.id} data-ri={ri} style={{ "--ri": ri } as CSSProperties}>
+    <div role="row" aria-level={r.level + 1} aria-expanded={g ? !collapsed : undefined} aria-selected={isActiveRow} className={cls("rr", "abs", g ? `g g${Math.min(r.level, 2)}` : "it", isActiveRow && "sel")} data-row={r.id} data-ri={ri} style={{ "--ri": ri } as CSSProperties}>
       {cols.map((k, ci) => {
         switch (k.k) {
           case "no":
@@ -78,9 +86,16 @@ const RowView = memo(function RowView({ r, ri, selCols, activeCol, isActiveRow, 
                 </span>
                 {g && collapsed && <span className="cnt">{r.nItems} pekerjaan</span>}
                 {sev && (
-                  <span className={cls("iss", sev)} title={r.issues.map((i) => i.msg).join("\n")}>
+                  <button
+                    type="button"
+                    className={cls("iss", sev)}
+                    tabIndex={-1}
+                    aria-label={r.issues.map((i) => i.msg).join("; ")}
+                    title={`${r.issues.map((i) => i.msg).join("\n")}\n(klik untuk membuka panel Validasi)`}
+                    onClick={(e) => { e.stopPropagation(); selectItem(r.id); openPanel("tool.valid"); }}
+                  >
                     <TriangleAlert />
-                  </span>
+                  </button>
                 )}
               </>,
               "txc",
@@ -100,7 +115,8 @@ const RowView = memo(function RowView({ r, ri, selCols, activeCol, isActiveRow, 
                 <>
                   {r.src === "bim" && <i className="tg bim" title="Volume dari elemen model (simulasi)">BIM</i>}
                   {r.src === "rinci" && <i className="tg" title={`Volume dari Rincian Volume (${r.item.vol?.length ?? 0} baris)`}>Σ</i>}
-                  {fmt(r.volume, 2)}
+                  {r.item.qtyExpr && r.src !== "rinci" && r.src !== "bim" && <i className="tg fx" aria-hidden title={`Rumus: ${r.item.qtyExpr}`} />}
+                  <span className={cls(r.volume === 0 && !r.item.vol?.length && !r.item.qtyExpr && "zero")}>{fmt(vok && vrow ? vrow.qty : r.volume, 2)}</span>
                 </>
               ),
             );
@@ -110,25 +126,29 @@ const RowView = memo(function RowView({ r, ri, selCols, activeCol, isActiveRow, 
               ci,
               g ? (
                 ""
+              ) : !vok || !vrow ? (
+                <span className="ph-num" title={vtitle}>—</span>
+              ) : !r.ahsp && r.item.price === undefined ? (
+                <span className="ph-num" title="Harga satuan belum diisi — ketik angka atau pilih Kode AHSP">—</span>
               ) : (
                 <>
-                  {!r.ahsp && r.price > 0 && <i className="tg" title="Harga langsung">L</i>}
-                  {fmt(r.price, 2)}
+                  {!r.ahsp && vrow.hsp > 0 && <i className="tg" title="Harga langsung">L</i>}
+                  {fmt(vrow.hsp, 2)}
                 </>
               ),
             );
           case "total":
-            return cell(k, ci, fmt(r.total, 2));
+            return cell(k, ci, vok && vrow ? fmt(vrow.amount, 2) : <span className="ph-num" title={vtitle}>—</span>);
           case "bobot":
-            return cell(k, ci, total > 0 ? fmt((r.total / total) * 100, 2) : "");
+            return cell(k, ci, vok && vrow && total > 0 ? fmt((vrow.amount / total) * 100, 2) : "");
           case "vsource":
             return cell(k, ci, r.src === "bim" ? "Model BIM" : r.src === "rinci" ? "Rincian" : "Input");
           case "psource":
-            return cell(k, ci, r.ahsp ? "AHSP" : r.price ? "Langsung" : "");
+            return cell(k, ci, r.ahsp ? "AHSP" : (vrow ? vrow.hsp > 0 : r.price > 0) ? "Langsung" : "");
           case "status":
             return cell(k, ci, sev === "error" ? "✕" : sev === "warn" ? "!" : "✓", sev ? sev : "okstat");
           case "tax":
-            return cell(k, ci, /NONPPN/.test(r.item.name) ? "NONPPN" : "PPN", /NONPPN/.test(r.item.name) ? "nonppn" : undefined);
+            return cell(k, ci, exportTaxMarker(r.item), exportTaxMarker(r.item) === "NONPPN" ? "nonppn" : undefined);
           case "loc":
             return cell(k, ci, r.item.loc ?? "");
           case "level":
@@ -150,59 +170,166 @@ function CellEditor({ draft, col, list }: { draft: EditDraft; col: ColDef; list?
   const ref = useRef<HTMLInputElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const [hi, setHi] = useState(0);
+  const [popClosed, setPopClosed] = useState(false);
   const p = useProject();
   const isAhsp = col.k === "ahsp";
-  const pct = p ? ohpPct(p) : 15;
   const hits = useMemo(() => {
-    if (!isAhsp) return [] as { code: string; name: string; unit: string; hsp: number }[];
+    if (!isAhsp || !p) return [] as { code: string; name: string; unit: string; hsp: number | null }[];
     const q = draft.value.trim().toLowerCase();
     return projectAhsp(p).filter((a) => !q || a.code.toLowerCase().includes(q) || a.name.toLowerCase().includes(q))
       .slice(0, 8)
-      .map((a) => ({ code: a.code, name: a.name, unit: a.unit, hsp: ahspCalc(a.code, pct, p?.priceOv, p)?.total ?? 0 }));
-  }, [isAhsp, draft.value, pct]);
+      .map((a) => {
+        // HSP picker dari mesin berversi (L95); null = belum tersedia di jalur ini (ditulis "—", bukan angka legacy).
+        const va = versionedAnalysisSync(p, a.code);
+        return { code: a.code, name: a.name, unit: a.unit, hsp: va.status === "ok" ? va.hsp : null };
+      });
+  }, [isAhsp, draft.value, p]);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     el.focus({ preventScroll: true });
     if (el.value.length > 1) el.select();
   }, []);
-  useEffect(() => setHi(0), [draft.value]);
+  // Reset sorotan picker dilakukan di onChange pengetikan (bukan setState saat render,
+  // yang memicu render ganda). Nilai dari formula bar tetap aman: pick() menjaga hits[hi].
   useEffect(() => {
     popRef.current?.querySelector(`[data-i="${hi}"]`)?.scrollIntoView({ block: "nearest" });
   }, [hi]);
   const pick = (code: string) => {
-    setUi(pkey("edit"), { ...draft, value: code });
+    setUi(pkey("edit"), { id: draft.id, col: draft.col, value: code });
     if (commitEdit()) {
       rabApi.moveSel(1);
       rabApi.focus();
     }
   };
+  const showPop = isAhsp && hits.length > 0 && !popClosed;
   return (
     <>
       <input
         ref={ref}
-        className={cls("cell-ed", col.num && "num")}
+        className={cls("cell-ed", col.num && "num", draft.error && "err")}
+        aria-invalid={!!draft.error}
         value={draft.value}
+        aria-label={col.t}
         list={!isAhsp ? list : undefined}
         spellCheck={false}
         autoComplete="off"
-        title="Enter = konfirmasi · Tab = konfirmasi & ke kanan · Esc = batal"
-        onChange={(e) => setUi(pkey("edit"), { ...draft, value: e.target.value })}
+        title={draft.error ? `Galat: ${draft.error} — perbaiki atau tekan Esc` : "Enter = konfirmasi & turun · Shift+Enter = naik · Tab = ke kanan · Shift+Tab = ke kiri · Esc = batal"}
+        onChange={(e) => { setHi(0); setPopClosed(false); setUi(pkey("edit"), { id: draft.id, col: draft.col, value: e.target.value }); }}
         onKeyDown={(e) => {
           e.stopPropagation();
-          if (isAhsp && hits.length) {
+          if (e.nativeEvent.isComposing) return;
+          if (showPop) {
             if (e.key === "ArrowDown") return void (e.preventDefault(), setHi(Math.min(hits.length - 1, hi + 1)));
             if (e.key === "ArrowUp") return void (e.preventDefault(), setHi(Math.max(0, hi - 1)));
-            if (e.key === "Enter" && hits[hi]) {
+            if (e.key === "Enter" && draft.value.trim().length > 0 && hits[hi]) {
               e.preventDefault();
               pick(hits[hi].code);
+              return;
+            }
+            if (e.key === "Escape") {
+              e.preventDefault();
+              setPopClosed(true);
               return;
             }
           }
           if (e.key === "Enter") {
             e.preventDefault();
             if (commitEdit()) {
-              rabApi.moveSel(1);
+              rabApi.moveSel(e.shiftKey ? -1 : 1);
+              rabApi.focus();
+            } else {
+              ref.current?.focus({ preventScroll: true });
+              ref.current?.select();
+            }
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            cancelEdit();
+            rabApi.focus();
+          } else if (e.key === "Tab") {
+            e.preventDefault();
+            if (commitEdit()) {
+              rabApi.moveCol(e.shiftKey ? -1 : 1);
+              rabApi.focus();
+            } else {
+              ref.current?.focus({ preventScroll: true });
+            }
+          }
+        }}
+      />
+      {draft.error && (
+        <div className="cell-err" role="alert">
+          <TriangleAlert />
+          <span>{draft.error} — perbaiki atau tekan Esc</span>
+        </div>
+      )}
+      {showPop && (
+        <div className="ahsp-pop" ref={popRef}>
+          <div className="ahsp-pop-h">Analisa — ↑↓ pilih · Enter pakai · Esc tutup daftar</div>
+          {hits.map((a, i) => (
+            <button key={a.code} data-i={i} type="button" className={cls("ahsp-hit", i === hi && "on")} onMouseEnter={() => setHi(i)} onPointerDown={(e) => (e.preventDefault(), pick(a.code))}>
+              <span className="code">{a.code}</span>
+              <span className="nm">{a.name}</span>
+              <span className="meta">
+                {a.unit} · {a.hsp === null ? "HSP — (mesin belum tersedia)" : `Rp ${fmt(a.hsp, 0)}`}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+function FormulaBar({ p, activeCell, edit }: { p: Project; activeCell: { id: string; col: string } | null; edit: EditDraft | null }) {
+  const c = useComputed();
+  const vresp = useVersionedRows(p);
+  const [show] = useUi<boolean>("rab.formulabar", true);
+  if (!show) return null;
+  const row = activeCell && c ? c.byId.get(activeCell.id) : null;
+  const vmap: Map<string, CellVerValue> | undefined = vresp.status === "ok"
+    ? new Map(vresp.response.rows.map((r) => [r.id, { qty: r.qty, hsp: r.hsp, amount: r.amount }]))
+    : undefined;
+  const raw = row && activeCell ? cellRaw(row, activeCell.col, p, vmap) : "";
+  const col = activeCell ? COL_MAP.get(activeCell.col) : null;
+  const canEdit = !!activeCell && !!row && COL_MAP.get(activeCell.col)?.editable === "cell" && (row.type === "item" || activeCell.col === "name");
+  return (
+    <div className="fbar">
+      <span className="faddr" title="Sel aktif — ketik langsung atau tekan F2">
+        <b>{row ? row.path : "—"}</b>
+        <em>{col?.t ?? ""}</em>
+      </span>
+      <button className="fbtn" data-act="fb-cancel" disabled={!edit} aria-label="Batalkan edit sel" title="Batal (Esc)" onClick={() => { cancelEdit(); rabApi.focus(); }}>
+        ✕
+      </button>
+      <button className="fbtn ok" data-act="fb-commit" disabled={!edit} aria-label="Konfirmasi edit sel" title="Konfirmasi (Enter)" onClick={() => { if (commitEdit()) rabApi.focus(); }}>
+        ✓
+      </button>
+      <span className="ffx" aria-hidden>fx</span>
+      <input
+        className={cls("finput", edit?.error && "err")}
+        data-fbar
+        aria-label="Formula bar — nilai sel aktif (Enter konfirmasi, Tab pindah, Esc batal)"
+        value={edit?.value ?? raw}
+        readOnly={!canEdit}
+        placeholder="Nilai / rumus… (mis. =30*((0,6+0,5)/2)*1*1)"
+        spellCheck={false}
+        autoComplete="off"
+        onFocus={(e) => {
+          const ac = activeCell;
+          if (!getEdit() && ac && canEdit) startEdit(ac.id, ac.col, e.target.value);
+        }}
+        onChange={(e) => {
+          const ed = getEdit();
+          if (ed) setUi(pkey("edit"), { id: ed.id, col: ed.col, value: e.target.value });
+        }}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === "Enter") {
+            e.preventDefault();
+            if (commitEdit()) {
+              rabApi.moveSel(e.shiftKey ? -1 : 1);
               rabApi.focus();
             }
           } else if (e.key === "Escape") {
@@ -215,69 +342,6 @@ function CellEditor({ draft, col, list }: { draft: EditDraft; col: ColDef; list?
               rabApi.moveCol(e.shiftKey ? -1 : 1);
               rabApi.focus();
             }
-          }
-        }}
-      />
-      {isAhsp && hits.length > 0 && (
-        <div className="ahsp-pop" ref={popRef}>
-          <div className="ahsp-pop-h">Analisa — ↑↓ pilih · Enter pakai · Esc batal</div>
-          {hits.map((a, i) => (
-            <button key={a.code} data-i={i} type="button" className={cls("ahsp-hit", i === hi && "on")} onMouseEnter={() => setHi(i)} onPointerDown={(e) => (e.preventDefault(), pick(a.code))}>
-              <span className="code">{a.code}</span>
-              <span className="nm">{a.name}</span>
-              <span className="meta">
-                {a.unit} · Rp {fmt(a.hsp, 0)}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-    </>
-  );
-}
-
-function FormulaBar({ p, activeCell, edit }: { p: Project; activeCell: { id: string; col: string } | null; edit: EditDraft | null }) {
-  const c = useComputed();
-  const [show] = useUi<boolean>("rab.formulabar", true);
-  if (!show) return null;
-  const row = activeCell && c ? c.byId.get(activeCell.id) : null;
-  const raw = row && activeCell ? cellRaw(row, activeCell.col, p) : "";
-  const col = activeCell ? COL_MAP.get(activeCell.col) : null;
-  return (
-    <div className="fbar">
-      <span className="faddr" title="Sel aktif — ketik langsung atau tekan F2">
-        <b>{row ? row.path : "—"}</b>
-        <em>{col?.t ?? ""}</em>
-      </span>
-      <button className="fbtn" data-act="fb-cancel" title="Batal (Esc)" onClick={cancelEdit}>
-        ✕
-      </button>
-      <button className="fbtn ok" data-act="fb-commit" title="Konfirmasi (Enter)" onClick={() => commitEdit()}>
-        ✓
-      </button>
-      <input
-        className="finput"
-        data-fbar
-        value={edit?.value ?? raw}
-        placeholder="Nilai / rumus… (mis. =30*((0,6+0,5)/2)*1*1)"
-        spellCheck={false}
-        autoComplete="off"
-        onFocus={(e) => {
-          const ac = activeCell;
-          if (!getEdit() && ac && COL_MAP.get(ac.col)?.editable === "cell" && c && c.byId.get(ac.id)?.type === "item") startEdit(ac.id, ac.col, e.target.value);
-        }}
-        onChange={(e) => {
-          const ed = getEdit();
-          if (ed) setUi(pkey("edit"), { ...ed, value: e.target.value });
-        }}
-        onKeyDown={(e) => {
-          e.stopPropagation();
-          if (e.key === "Enter") {
-            e.preventDefault();
-            commitEdit();
-          } else if (e.key === "Escape") {
-            e.preventDefault();
-            cancelEdit();
           }
         }}
       />
@@ -345,6 +409,23 @@ function rabRowMenu(id: string): MenuItem[] {
 export function RabDocument(_: { panelId: string }) {
   const p = useProject();
   const c = useComputed();
+  // Baris grid + total resmi dari respons kanonis yang sama (L95): satu hitungan berversi,
+  // ringkasan footer dipetakan dari respons barisnya — tidak ada dua mesin yang dibandingkan pengguna.
+  const vresp = useVersionedRows(p);
+  const ver: VersionedSummaryState = vresp.status === "ok" && p
+    ? { status: "ok", mode: vresp.mode, modeLabel: vresp.modeLabel, summary: summaryFromComputeSuccess(p, vresp.response), response: vresp.response }
+    : vresp.status === "ok"
+      ? { status: "loading", mode: vresp.mode, modeLabel: vresp.modeLabel }
+      : vresp;
+  const vok = vresp.status === "ok";
+  const cellVer = useMemo<Map<string, CellVerValue> | undefined>(
+    () => (vresp.status === "ok" ? new Map(vresp.response.rows.map((r) => [r.id, { qty: r.qty, hsp: r.hsp, amount: r.amount }])) : undefined),
+    [vresp],
+  );
+  const vtitle = vresp.modeLabel + (vresp.status === "ok"
+    ? " — harga/jumlah per baris dari mesin berversi; markup proyek diterapkan sekali di rekap"
+    : vresp.status === "loading" ? " — menghitung baris via mesin berversi…"
+    : ` — ${vresp.message}`);
   const sel = useSel();
   const [col, setCol] = usePUi<string>("col", "name");
   const [collapsed] = usePUi<Record<string, true>>("collapsed", EMPTY);
@@ -363,26 +444,85 @@ export function RabDocument(_: { panelId: string }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportH, setViewportH] = useState(600);
+  const [viewportW, setViewportW] = useState(0);
 
   const D = DENSITY[density];
   const rowH = D.h;
-  const headH = 26;
+  const headH = 25;
 
   const cols = useMemo(() => order.map((k) => COL_MAP.get(k)).filter((x): x is ColDef => !!x && !hidden[x.k]), [order, hidden]);
   const colKeys = useMemo(() => cols.map((c2) => c2.k), [cols]);
   const colIndex = useMemo(() => new Map(colKeys.map((k, i) => [k, i])), [colKeys]);
-  const rowVars = useCallback(
+  const effWidths = useCallback(
     (w: Record<string, number>) => {
       const ws = cols.map((c2) => w[c2.k] ?? c2.w);
+      if (w.name === undefined && viewportW > 0) {
+        const sum = ws.reduce((a, b) => a + b, 0);
+        const avail = Math.floor(viewportW / (zoom || 1)) - 1;
+        let slack = avail - sum;
+        if (slack > 0) {
+          const ni = cols.findIndex((c2) => c2.k === "name");
+          if (ni >= 0) {
+            const first = Math.min(slack, Math.max(0, 720 - ws[ni]));
+            ws[ni] += first;
+            slack -= first;
+            // Pada layar lebar (>=1440px), bagi sisa ruang secara seimbang agar kolom angka tetap proporsional.
+            if (slack > 0) {
+              const weights: [string, number][] = [["name", 0.56], ["total", 0.14], ["price", 0.14], ["vol", 0.08], ["ahsp", 0.04], ["bobot", 0.04]];
+              let given = 0;
+              for (const [key, wt] of weights) {
+                if (w[key] !== undefined) continue;
+                const idx = cols.findIndex((c2) => c2.k === key);
+                if (idx < 0) continue;
+                const add = Math.floor(slack * wt);
+                ws[idx] += add;
+                given += add;
+              }
+              ws[ni] += slack - given;
+            }
+          }
+        } else if (slack < 0) {
+          // Pada panel sempit (mis. preset BIM 61/39 atau belah dua dokumen), susutkan kolom yang belum diubah manual secara proporsional.
+          const mins: Record<string, number> = { name: 174, total: 122, price: 120, vol: 84, ahsp: 78, bobot: 50, no: 42, unit: 36 };
+          const room = cols.map((c2, i) => (w[c2.k] === undefined ? Math.max(0, ws[i] - (mins[c2.k] ?? Math.min(ws[i], 56))) : 0));
+          const totalRoom = room.reduce((a, b) => a + b, 0);
+          if (totalRoom > 0) {
+            const need = Math.min(-slack, totalRoom);
+            let taken = 0;
+            for (let i = 0; i < cols.length; i++) {
+              if (!room[i]) continue;
+              const cut = Math.min(room[i], Math.floor((need * room[i]) / totalRoom));
+              ws[i] -= cut;
+              taken += cut;
+            }
+            let rem = need - taken;
+            for (let i = 0; i < cols.length && rem > 0; i++) {
+              if (w[cols[i].k] !== undefined) continue;
+              const can = Math.max(0, ws[i] - (mins[cols[i].k] ?? Math.min(ws[i], 56)));
+              const cut = Math.min(can, rem);
+              ws[i] -= cut;
+              rem -= cut;
+            }
+          }
+        }
+      }
+      return ws;
+    },
+    [cols, viewportW, zoom],
+  );
+  const rowVars = useCallback(
+    (w: Record<string, number>) => {
+      const ws = effWidths(w);
       const stick: Record<string, string> = {};
       let acc = 0;
-      for (const c2 of cols) {
+      for (let i = 0; i < cols.length; i++) {
+        const c2 = cols[i];
         if (c2.k === "no" || c2.k === "name") stick[`--stick-${c2.k}`] = `${acc}px`;
-        acc += w[c2.k] ?? c2.w;
+        acc += ws[i];
       }
-      return { "--rab-cols": ws.map((x) => `${x}px`).join(" "), "--w-no": `${ws[0]}px`, "--rab-w": `${ws.reduce((a, b) => a + b, 0)}px`, "--rowH": `${rowH}px`, ...stick } as Record<string, string>;
+      return { "--rab-cols": ws.map((x) => `${x}px`).join(" "), "--w-no": `${ws[0] ?? 58}px`, "--rab-w": `${ws.reduce((a, b) => a + b, 0)}px`, "--rowH": `${rowH}px`, ...stick } as Record<string, string>;
     },
-    [cols, rowH],
+    [cols, effWidths, rowH],
   );
 
   const issueCount = c ? c.rows.filter((r) => r.type === "item" && r.issues.some((i) => i.sev !== "info")).length : 0;
@@ -440,7 +580,10 @@ export function RabDocument(_: { panelId: string }) {
   const visIndex = useMemo(() => new Map(visIds.map((id, i) => [id, i])), [visIds]);
   useEffect(() => setVisibleRows(visIds), [visIds]);
 
-  const activeCell: { id: string; col: string } | null = gsel?.active?.id === sel ? gsel.active : sel ? { id: sel, col } : gsel?.active ?? null;
+  const activeCell = useMemo<{ id: string; col: string } | null>(
+    () => (gsel?.active?.id === sel ? gsel.active : sel ? { id: sel, col } : gsel?.active ?? null),
+    [gsel, sel, col],
+  );
   const intervals = useMemo(() => {
     const map = new Map<number, [number, number][]>();
     if (!gsel) return map;
@@ -475,7 +618,19 @@ export function RabDocument(_: { panelId: string }) {
       setGsel({ boxes: [single], active: { id, col: colKey } });
     }
     if (getSel() !== id) selectItem(id);
-    if (col !== colKey) setCol(colKey);
+    if (col !== colKey) {
+      setCol(colKey);
+      // Panel detail kontekstual mengikuti kolom aktif (hanya jika tabnya sudah terbuka & tab aktif tidak dikunci).
+      if (!e?.shiftKey && !e?.ctrlKey && !e?.metaKey) {
+        const target =
+          colKey === "vol" || colKey === "vsource" ? "tool.vol"
+          : colKey === "ahsp" || colKey === "price" || colKey === "psource" ? "tool.ahsp"
+          : colKey === "note" ? "tool.note"
+          : colKey === "status" ? "tool.valid"
+          : null;
+        if (target) revealOpenTab(target, isLocked);
+      }
+    }
   };
 
   const pendingScroll = useRef(false);
@@ -490,12 +645,32 @@ export function RabDocument(_: { panelId: string }) {
       setGsel({ boxes: [{ a: { id: n.id, col: cc }, b: { id: n.id, col: cc } }], active: { id: n.id, col: cc } });
     }
   };
+  const ensureColVisible = (colKey: string) => {
+    const el = scrollRef.current;
+    if (!el || colKey === "no" || colKey === "name") return;
+    const ci = colIndex.get(colKey);
+    if (ci === undefined) return;
+    const ws = effWidths(widths);
+    let left = 0;
+    let sticky = 0;
+    for (let i = 0; i < cols.length; i++) {
+      if (i < ci) left += ws[i];
+      if (cols[i].k === "no" || cols[i].k === "name") sticky += ws[i];
+    }
+    const cw = ws[ci];
+    const z = zoom || 1;
+    const sl = el.scrollLeft / z;
+    const vw = el.clientWidth / z;
+    if (left < sl + sticky) el.scrollLeft = Math.max(0, (left - sticky) * z);
+    else if (left + cw > sl + vw) el.scrollLeft = Math.max(0, (left + cw - vw) * z);
+  };
   const moveCol = (d: number) => {
     const keys = colKeys.length ? colKeys : ["no", "name", "ahsp", "unit", "vol", "price", "total", "bobot"];
     const i = keys.indexOf(col);
     const nc = keys[Math.max(0, Math.min(keys.length - 1, i + d))];
     setCol(nc);
     if (activeCell) setGsel({ boxes: [{ a: { id: activeCell.id, col: nc }, b: { id: activeCell.id, col: nc } }], active: { id: activeCell.id, col: nc } });
+    ensureColVisible(nc);
   };
   // lompatan Ctrl+Arrow ke batas area data
   const jumpBoundary = (d: 1 | -1) => {
@@ -523,7 +698,6 @@ export function RabDocument(_: { panelId: string }) {
     rabApi.moveSel = moveSel;
     rabApi.moveCol = moveCol;
     rabApi.focus = () => scrollRef.current?.focus({ preventScroll: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   });
 
   useLayoutEffect(() => {
@@ -534,10 +708,12 @@ export function RabDocument(_: { panelId: string }) {
     el.addEventListener("scroll", onS, { passive: true });
     const ro = new ResizeObserver(() => {
       setViewportH(el.clientHeight);
+      setViewportW(el.clientWidth);
       setScrollTop(el.scrollTop);
     });
     ro.observe(el);
     setViewportH(el.clientHeight);
+    setViewportW(el.clientWidth);
     return () => {
       el.removeEventListener("scroll", onS);
       ro.disconnect();
@@ -550,9 +726,10 @@ export function RabDocument(_: { panelId: string }) {
     const el = scrollRef.current;
     const r = activeCell ? visIndex.get(activeCell.id) : undefined;
     if (!el || r === undefined) return;
-    const top = r * rowH;
-    if (top < el.scrollTop + headH) el.scrollTop = Math.max(0, top - headH);
-    else if (top + rowH > el.scrollTop + el.clientHeight) el.scrollTop = top + rowH - el.clientHeight;
+    const rowTop = headH + r * rowH;
+    const rowBot = rowTop + rowH;
+    if (r * rowH < el.scrollTop) el.scrollTop = r * rowH;
+    else if (rowBot > el.scrollTop + el.clientHeight) el.scrollTop = Math.max(0, rowBot - el.clientHeight);
   }, [activeCell, visIndex, scrollRef, rowH]);
 
   useLayoutEffect(() => {
@@ -567,8 +744,10 @@ export function RabDocument(_: { panelId: string }) {
       } else if (!c.byId.has(reveal.id)) setReveal({ ...reveal, done: true });
       return;
     }
-    const top = r * rowH;
-    if (top < el.scrollTop + headH || top + rowH > el.scrollTop + el.clientHeight) el.scrollTop = Math.max(0, top - el.clientHeight / 2 + rowH);
+    const rowBot = headH + (r + 1) * rowH;
+    if (r * rowH < el.scrollTop || rowBot > el.scrollTop + el.clientHeight) {
+      el.scrollTop = Math.max(0, r * rowH - (el.clientHeight - headH) / 2 + rowH / 2);
+    }
     setReveal({ ...reveal, done: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reveal, visible, c, filter, qfilter, scrollRef, rowH]);
@@ -599,6 +778,7 @@ export function RabDocument(_: { panelId: string }) {
   const clearSelection = () => {
     let locked = 0;
     const hits = editableCells((r, colKey) => {
+      if (r.type === "group" && colKey !== "name") return false;
       if (colKey === "vol" && r.item.vol?.length) return (locked++, false);
       if (colKey === "price" && r.ahsp) return (locked++, false);
       return true;
@@ -613,6 +793,7 @@ export function RabDocument(_: { panelId: string }) {
         const out = { ...it };
         for (const h of hits) {
           if (h.r.id !== it.id) continue;
+          if (out.type === "group" && h.colKey !== "name") continue;
           switch (h.colKey) {
             case "name": out.name = ""; break;
             case "unit": out.unit = ""; break;
@@ -621,7 +802,7 @@ export function RabDocument(_: { panelId: string }) {
             case "cat": delete out.cat; break;
             case "ahsp": delete out.ahsp; break;
             case "vol": out.qty = 0; delete out.qtyExpr; break;
-            case "price": out.price = 0; delete out.priceExpr; break;
+            case "price": delete out.price; delete out.priceExpr; break;
           }
         }
         return out;
@@ -644,7 +825,10 @@ export function RabDocument(_: { panelId: string }) {
         const colKey = colKeys[j];
         if (!EDITABLE_COLS.has(colKey)) continue;
         const value = cellRaw(visible[r0], colKey, p);
-        for (let i = r0 + 1; i <= r1; i++) hits.push({ id: visible[i].id, colKey, value });
+        for (let i = r0 + 1; i <= r1; i++) {
+          if (visible[i].type === "group" && colKey !== "name") continue;
+          hits.push({ id: visible[i].id, colKey, value });
+        }
       }
     }
     if (!hits.length) return;
@@ -655,16 +839,28 @@ export function RabDocument(_: { panelId: string }) {
         if (!my.length) return it;
         const out = { ...it };
         for (const h of my) {
+          if (out.type === "group" && h.colKey !== "name") continue;
           if (h.colKey === "vol") {
             if (out.vol?.length) continue;
-            const v = parseNumeric(h.value);
-            out.qty = v.ok ? (v.value as number) : 0;
-            delete out.qtyExpr;
+            const trimmed = h.value.trim();
+            const v = parseNumeric(trimmed);
+            out.qty = trimmed && v.ok ? (v.value as number) : 0;
+            if (trimmed.startsWith("=") && v.ok) out.qtyExpr = trimmed;
+            else delete out.qtyExpr;
           } else if (h.colKey === "price") {
             if (out.ahsp) continue;
-            const v = parseNumeric(h.value);
-            out.price = v.ok ? (v.value as number) : 0;
-            delete out.priceExpr;
+            const trimmed = h.value.trim();
+            if (!trimmed) {
+              delete out.price;
+              delete out.priceExpr;
+            } else {
+              const v = parseNumeric(trimmed);
+              if (v.ok) {
+                out.price = v.value as number;
+                if (trimmed.startsWith("=")) out.priceExpr = trimmed;
+                else delete out.priceExpr;
+              }
+            }
           } else if (h.colKey === "name") out.name = h.value;
           else if (h.colKey === "unit") out.unit = h.value;
           else if (h.colKey === "ahsp") out.ahsp = h.value ? h.value.toUpperCase() : undefined;
@@ -679,7 +875,7 @@ export function RabDocument(_: { panelId: string }) {
   };
   const copySelection = (cut: boolean) => {
     if (!c || !p) return;
-    const t = selToTSV(visible, visIndex, gsel ?? { boxes: activeCell ? [{ a: activeCell, b: activeCell }] : [], active: activeCell! }, p, colKeys);
+    const t = selToTSV(visible, visIndex, gsel ?? { boxes: activeCell ? [{ a: activeCell, b: activeCell }] : [], active: activeCell! }, p, colKeys, cellVer);
     if (!t) return;
     try {
       navigator.clipboard?.writeText(t);
@@ -691,20 +887,18 @@ export function RabDocument(_: { panelId: string }) {
   };
   const doPaste = (text: string) => {
     const a = analyzePaste(text);
-    const okDirect = a.nError === 0 && a.rows.every((r) => r.status !== "error");
-    if (okDirect) {
-      const n = pasteRows(text);
-      toast(`${n} baris ditempel dari Excel — Ctrl+Z untuk mengurungkan`);
-    } else {
-      appStore.set({ paste: a }); // pratinjau impor — tidak ada data berubah sebelum disetujui
+    if (!a.rows.length || a.rows.every((r) => r.status === "empty")) {
+      toast("Tidak ada data yang dapat ditempel");
+      return;
     }
+    // Kontrak N1: tempel dari Excel selalu lewat pratinjau; batal = nol perubahan.
+    appStore.set({ paste: a });
   };
   useEffect(() => {
     gridHooks.fillDown = fillDown;
     return () => {
       gridHooks.fillDown = undefined;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   });
   const onPaste = (e: React.ClipboardEvent) => {
     if (getEdit()) return;
@@ -722,32 +916,50 @@ export function RabDocument(_: { panelId: string }) {
   };
 
   if (!p || !c) return null;
-  const sum = summarize(p);
-  const bulatInfo = sum.bulat !== sum.totalAkhir;
+  const sum = ver.status === "ok" ? ver.summary : null;
+  const verMsg = ver.status === "rejected" || ver.status === "unavailable" || ver.status === "error" ? ver.message : "";
+  const bulatInfo = !!sum && sum.bulat !== sum.totalAkhir;
   const visibleItemCount = visible.filter((r) => r.type === "item").length;
 
   const startColResize = (e: RPE, k: string) => {
     e.preventDefault();
     e.stopPropagation();
     const x0 = e.clientX;
-    const w0 = widths[k] ?? COL_MAP.get(k)?.w ?? 100;
+    const ci = colIndex.get(k);
+    const w0 = ci !== undefined ? effWidths(widths)[ci] : (widths[k] ?? COL_MAP.get(k)?.w ?? 100);
     let w = w0;
     const wrap = wrapRef.current;
     document.body.classList.add("is-resizing-x");
     const move = (ev: PointerEvent) => {
-      w = Math.max(32, Math.min(900, w0 + ev.clientX - x0));
+      w = Math.max(36, Math.min(900, Math.round(w0 + (ev.clientX - x0) / (zoom || 1))));
       if (wrap) {
         for (const [n, v] of Object.entries(rowVars({ ...widths, [k]: w }))) wrap.style.setProperty(n, v);
       }
     };
-    const up = () => {
+    const done = (commit: boolean) => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("keydown", key, true);
       document.body.classList.remove("is-resizing-x");
-      setWidths({ ...widths, [k]: w });
+      if (commit) setWidths({ ...widths, [k]: w });
+      else if (wrap) {
+        for (const [n, v] of Object.entries(rowVars(widths))) wrap.style.setProperty(n, v);
+      }
+    };
+    const up = () => done(true);
+    const cancel = () => done(false);
+    const key = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        done(false);
+      }
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("keydown", key, true);
   };
   const autoFit = (k: string) => {
     const sample = visible.slice(0, 400);
@@ -757,7 +969,7 @@ export function RabDocument(_: { panelId: string }) {
       if (len > max) max = len;
     }
     const w = Math.ceil(max * 7) + 24;
-    const cap = k === "name" ? 480 : 220;
+    const cap = k === "name" ? 560 : 220;
     setWidths({ ...widths, [k]: Math.max(COL_MAP.get(k)?.w ?? 44, Math.min(cap, w)) });
   };
   const moveColOrder = (k: string, d: -1 | 1) => {
@@ -768,26 +980,43 @@ export function RabDocument(_: { panelId: string }) {
     [arr[i], arr[j]] = [arr[j], arr[i]];
     setOrder(arr);
   };
+  const isColShown = (k: string) => order.includes(k) && !hidden[k];
   const toggleCol = (k: string) => {
     const h = { ...hidden };
-    if (h[k]) delete h[k];
-    else h[k] = true;
-    setHidden(h);
+    if (isColShown(k)) {
+      if (cols.length <= 1) return toast("Minimal satu kolom harus tetap tampil");
+      h[k] = true;
+      setHidden(h);
+    } else {
+      delete h[k];
+      setHidden(h);
+      if (!order.includes(k)) {
+        const canon = ALL_COLS.findIndex((c2) => c2.k === k);
+        const next = [...order];
+        const ins = next.findIndex((ok) => ALL_COLS.findIndex((c2) => c2.k === ok) > canon);
+        if (ins < 0) next.push(k);
+        else next.splice(ins, 0, k);
+        setOrder(next);
+      }
+    }
   };
   const columnMenu = (): MenuItem[] => [
-    { head: "Kolom yang tampil" },
-    ...ALL_COLS.map((c2) => ({ label: c2.t, checked: !hidden[c2.k], run: () => toggleCol(c2.k) })),
+    { head: "Kolom bawaan" },
+    ...ALL_COLS.filter((c2) => c2.def).map((c2) => ({ label: c2.t, checked: isColShown(c2.k), run: () => toggleCol(c2.k) })),
     { sep: true },
-    { label: "Kembalikan kolom bawaan", run: () => { setOrder(RAB_DEFAULT_ORDER); setHidden({}); } },
+    { head: "Kolom opsional" },
+    ...ALL_COLS.filter((c2) => !c2.def).map((c2) => ({ label: c2.t, checked: isColShown(c2.k), run: () => toggleCol(c2.k) })),
+    { sep: true },
+    { label: "Kembalikan kolom bawaan", run: () => { setOrder(RAB_DEFAULT_ORDER); setHidden({}); setWidths({}); } },
   ];
-  const headerMenu = (k: string): MenuItem[] => [
-    { label: hidden[k] ? "Tampilkan kolom" : "Sembunyikan kolom", run: () => toggleCol(k) },
+  const headerMenu = (k: string, pos: { x: number; y: number }): MenuItem[] => [
+    { label: isColShown(k) ? "Sembunyikan kolom" : "Tampilkan kolom", run: () => toggleCol(k) },
     { label: "Lebar otomatis", run: () => autoFit(k) },
     { sep: true },
     { label: "Geser ke kiri", run: () => moveColOrder(k, -1) },
     { label: "Geser ke kanan", run: () => moveColOrder(k, 1) },
     { sep: true },
-    { label: "Atur kolom…", icon: Columns3, run: () => (appStore.set({ menu: { x: 320, y: 260, items: columnMenu() } }), undefined) },
+    { label: "Atur kolom…", icon: Columns3, run: () => (appStore.set({ menu: { x: pos.x, y: pos.y, items: columnMenu() } }), undefined) },
   ];
 
   // virtualisasi
@@ -798,15 +1027,14 @@ export function RabDocument(_: { panelId: string }) {
 
   const gselActiveBox = gsel?.boxes[gsel.boxes.length - 1];
   const fillGeom = (() => {
-    if (!gselActiveBox || !c) return null;
+    if (!gselActiveBox || !c || edit || !visible.length) return null;
     const ci1 = Math.max(colIndex.get(gselActiveBox.a.col) ?? 0, colIndex.get(gselActiveBox.b.col) ?? 0);
-    const lefts = cols.reduce<number[]>((acc, c2) => {
-      acc.push((acc.length ? acc[acc.length - 1] : 0) + (widths[c2.k] ?? c2.w));
-      return acc;
-    }, []);
-    const left = (lefts[ci1 - 1] ?? 0) + (widths[colKeys[ci1]] ?? COL_MAP.get(colKeys[ci1])?.w ?? 100);
+    if (!EDITABLE_COLS.has(colKeys[ci1] ?? "")) return null;
+    const ws = effWidths(widths);
+    let right = 0;
+    for (let i = 0; i <= ci1; i++) right += ws[i] ?? 0;
     const ri = Math.max(visIndex.get(gselActiveBox.a.id) ?? 0, visIndex.get(gselActiveBox.b.id) ?? 0);
-    return { left: left - 5, top: Math.min(ri * rowH + rowH - 5, Math.max(0, totalPad - 5)) };
+    return { left: right - 4, top: Math.min(ri * rowH + rowH - 4, Math.max(0, totalPad - 4)) };
   })();
 
   const beginFill = (e: RPE) => {
@@ -816,19 +1044,35 @@ export function RabDocument(_: { panelId: string }) {
     const startBox = gsel?.boxes[gsel.boxes.length - 1];
     if (!el || !startBox || !p) return;
     const srcFrom = Math.min(visIndex.get(startBox.a.id) ?? 0, visIndex.get(startBox.b.id) ?? 0);
-    let lastRow = Math.max(visIndex.get(startBox.a.id) ?? 0, visIndex.get(startBox.b.id) ?? 0);
+    const srcTo = Math.max(visIndex.get(startBox.a.id) ?? 0, visIndex.get(startBox.b.id) ?? 0);
+    const ciA = colIndex.get(startBox.a.col) ?? -1;
+    const ciB = colIndex.get(startBox.b.col) ?? -1;
+    if (ciA < 0 || ciB < 0) return;
+    const targetCols = colKeys.slice(Math.min(ciA, ciB), Math.max(ciA, ciB) + 1).filter((ck) => EDITABLE_COLS.has(ck));
+    if (!targetCols.length) return;
+    let lastRow = srcTo;
     const boxes0 = gsel?.boxes ?? [];
+    const active0 = gsel!.active;
+    const z = zoom || 1;
+    document.body.classList.add("is-resizing-y");
     const move = (ev: PointerEvent) => {
       const rect = el.getBoundingClientRect();
-      const ri = Math.max(0, Math.min(visible.length - 1, Math.floor((ev.clientY - rect.top + el.scrollTop) / rowH)));
+      const yInBody = (ev.clientY - rect.top) / z + el.scrollTop / z - headH;
+      const ri = Math.max(srcTo, Math.min(visible.length - 1, Math.floor(yInBody / rowH)));
       lastRow = ri;
       const boxes = [...boxes0.slice(0, -1), { ...startBox, b: { ...startBox.b, id: visible[ri]?.id ?? startBox.b.id } }];
-      setGsel({ boxes, active: gsel!.active });
+      setGsel({ boxes, active: active0 });
     };
-    const up = () => {
+    const finish = (commit: boolean) => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
-      const srcTo = Math.max(visIndex.get(startBox.a.id) ?? 0, visIndex.get(startBox.b.id) ?? 0);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("keydown", onEsc, true);
+      document.body.classList.remove("is-resizing-y");
+      if (!commit) {
+        setGsel({ boxes: boxes0, active: active0 });
+        return;
+      }
       const targetEnd = lastRow;
       if (targetEnd <= srcTo) return;
       const srcRows = visible.slice(srcFrom, srcTo + 1);
@@ -837,37 +1081,65 @@ export function RabDocument(_: { panelId: string }) {
         const src = srcRows[(i - srcFrom) % srcRows.length];
         const dst = visible[i];
         const patch: Record<string, unknown> = {};
-        for (const colKey of colKeys) {
-          if (!EDITABLE_COLS.has(colKey)) continue;
+        let changed = false;
+        for (const colKey of targetCols) {
+          if (dst.type === "group" && colKey !== "name") continue;
           const value = cellRaw(src, colKey, p);
           switch (colKey) {
-            case "name": patch.name = value; break;
-            case "unit": patch.unit = value; break;
-            case "code": patch.code = value || undefined; break;
-            case "loc": patch.loc = value || undefined; break;
-            case "cat": patch.cat = value || undefined; break;
-            case "ahsp": patch.ahsp = value ? value.toUpperCase() : undefined; break;
+            case "name": patch.name = value; changed = true; break;
+            case "unit": patch.unit = value; changed = true; break;
+            case "code": patch.code = value || undefined; changed = true; break;
+            case "loc": patch.loc = value || undefined; changed = true; break;
+            case "cat": patch.cat = value || undefined; changed = true; break;
+            case "ahsp": patch.ahsp = value ? value.toUpperCase() : undefined; changed = true; break;
             case "vol": {
               if (dst.item.vol?.length) continue;
-              const v = parseNumeric(value);
-              if (v.ok) { patch.qty = v.value as number; patch.qtyExpr = value.startsWith("=") ? value : undefined; }
+              const trimmed = value.trim();
+              const v = parseNumeric(trimmed);
+              patch.qty = trimmed && v.ok ? (v.value as number) : 0;
+              patch.qtyExpr = trimmed.startsWith("=") && v.ok ? trimmed : undefined;
+              changed = true;
               break;
             }
             case "price": {
               if (dst.ahsp) continue;
-              const v = parseNumeric(value);
-              if (v.ok) { patch.price = v.value as number; patch.priceExpr = value.startsWith("=") ? value : undefined; }
+              const trimmed = value.trim();
+              if (!trimmed) {
+                patch.price = undefined;
+                patch.priceExpr = undefined;
+                changed = true;
+              } else {
+                const v = parseNumeric(trimmed);
+                if (v.ok) {
+                  patch.price = v.value as number;
+                  patch.priceExpr = trimmed.startsWith("=") ? trimmed : undefined;
+                  changed = true;
+                }
+              }
               break;
             }
           }
         }
-        patches.set(dst.id, patch);
+        if (changed) patches.set(dst.id, patch);
       }
-      if (patches.size) mutate(`Isi ke bawah (${patches.size} baris)`, (pp) => ({ ...pp, items: pp.items.map((it) => (patches.has(it.id) ? { ...it, ...patches.get(it.id) } : it)) }));
-      toast(`${patches.size} baris diisi (pola seleksi) — Ctrl+Z untuk mengurungkan`);
+      if (patches.size) {
+        mutate(`Isi ke bawah (${patches.size} baris)`, (pp) => ({ ...pp, items: pp.items.map((it) => (patches.has(it.id) ? { ...it, ...patches.get(it.id) } : it)) }));
+        toast(`${patches.size} baris diisi (${targetCols.length} kolom) — Ctrl+Z untuk mengurungkan`);
+      }
+    };
+    const up = () => finish(true);
+    const cancel = () => finish(false);
+    const onEsc = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        finish(false);
+      }
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("keydown", onEsc, true);
   };
 
   const onKey = (e: React.KeyboardEvent) => {
@@ -886,7 +1158,27 @@ export function RabDocument(_: { panelId: string }) {
       }
       return;
     }
-    if (meta && k === "Enter") return void (e.preventDefault(), fillDown());
+    if (meta && k === "Enter") {
+      e.preventDefault();
+      const multi = gsel?.boxes.some((b) => b.a.id !== b.b.id);
+      if (multi) fillDown();
+      else addAndEdit("item");
+      return;
+    }
+    if ((e.shiftKey && k === "F10") || k === "ContextMenu") {
+      if (activeCell) {
+        e.preventDefault();
+        const el = scrollRef.current?.querySelector<HTMLElement>(`[data-row="${activeCell.id}"] [data-col="${activeCell.col}"]`);
+        const rect = el?.getBoundingClientRect();
+        openMenu({ x: rect ? rect.left + 8 : 240, y: rect ? rect.bottom + 2 : 200 }, rabRowMenu(activeCell.id));
+      }
+      return;
+    }
+    if (k === "F3" && filter.trim()) {
+      e.preventDefault();
+      stepMatch(e.shiftKey ? -1 : 1, filter, c, visible, sel);
+      return;
+    }
     if (k === "Delete") return void (e.preventDefault(), clearSelection());
     if (k === "Insert") return void (e.preventDefault(), addAndEdit("item"));
     if (k === "F2") {
@@ -909,10 +1201,20 @@ export function RabDocument(_: { panelId: string }) {
           const d = k === "ArrowDown" ? 1 : -1;
           const i = (visIndex.get(last.b.id) ?? 0) + d;
           const t = visible[Math.max(0, Math.min(visible.length - 1, i))];
-          if (t) last.b = { ...last.b, id: t.id };
+          if (t) {
+            last.b = { ...last.b, id: t.id };
+            const el = scrollRef.current;
+            const ri = Math.max(0, Math.min(visible.length - 1, i));
+            if (el) {
+              const rowBot = headH + (ri + 1) * rowH;
+              if (ri * rowH < el.scrollTop) el.scrollTop = ri * rowH;
+              else if (rowBot > el.scrollTop + el.clientHeight) el.scrollTop = Math.max(0, rowBot - el.clientHeight);
+            }
+          }
         } else {
-          const ci = (colIndex.get(last.b.col) ?? 0) + (k === "ArrowRight" ? 1 : -1);
-          last.b = { ...last.b, col: colKeys[Math.max(0, Math.min(colKeys.length - 1, ci))] };
+          const ci = Math.max(0, Math.min(colKeys.length - 1, (colIndex.get(last.b.col) ?? 0) + (k === "ArrowRight" ? 1 : -1)));
+          last.b = { ...last.b, col: colKeys[ci] };
+          ensureColVisible(colKeys[ci]);
         }
         boxes[boxes.length - 1] = last;
         setGsel({ boxes, active: activeCell });
@@ -920,6 +1222,13 @@ export function RabDocument(_: { panelId: string }) {
       }
       e.preventDefault();
       if (meta && (k === "ArrowDown" || k === "ArrowUp")) return jumpBoundary(k === "ArrowDown" ? 1 : -1);
+      if (meta && (k === "ArrowLeft" || k === "ArrowRight") && colKeys.length) {
+        const nc = k === "ArrowLeft" ? colKeys[0] : colKeys[colKeys.length - 1];
+        setCol(nc);
+        if (activeCell) setGsel({ boxes: [{ a: { id: activeCell.id, col: nc }, b: { id: activeCell.id, col: nc } }], active: { id: activeCell.id, col: nc } });
+        ensureColVisible(nc);
+        return;
+      }
       if (k === "ArrowDown" || k === "ArrowUp") moveSel(k === "ArrowDown" ? 1 : -1);
       else moveCol(k === "ArrowRight" ? 1 : -1);
       return;
@@ -931,12 +1240,21 @@ export function RabDocument(_: { panelId: string }) {
     }
     if (k === "Home" || k === "End") {
       e.preventDefault();
-      const t = k === "Home" ? visible[0] : visible[visible.length - 1];
-      if (t) {
-        pendingScroll.current = true;
-        selectItem(t.id);
-        const cc = col ?? "name";
-        setGsel({ boxes: [{ a: { id: t.id, col: cc }, b: { id: t.id, col: cc } }], active: { id: t.id, col: cc } });
+      if (meta || !activeCell) {
+        const t = k === "Home" ? visible[0] : visible[visible.length - 1];
+        if (t && colKeys.length) {
+          pendingScroll.current = true;
+          selectItem(t.id);
+          const cc = k === "Home" ? colKeys[0] : colKeys[colKeys.length - 1];
+          setCol(cc);
+          setGsel({ boxes: [{ a: { id: t.id, col: cc }, b: { id: t.id, col: cc } }], active: { id: t.id, col: cc } });
+          ensureColVisible(cc);
+        }
+      } else if (colKeys.length) {
+        const nc = k === "Home" ? colKeys[0] : colKeys[colKeys.length - 1];
+        setCol(nc);
+        setGsel({ boxes: [{ a: { id: activeCell.id, col: nc }, b: { id: activeCell.id, col: nc } }], active: { id: activeCell.id, col: nc } });
+        ensureColVisible(nc);
       }
       return;
     }
@@ -960,11 +1278,19 @@ export function RabDocument(_: { panelId: string }) {
 
   const onPointerDownRow = (e: RPE) => {
     const el = e.target as HTMLElement;
-    if (el.closest("input,select,textarea,button:not([data-tw])")) return;
+    if (el.closest("input,select,textarea,button:not([data-tw]),.ahsp-pop,.cell-err")) return;
     const h = el.closest("[data-row]") as HTMLElement | null;
     if (!h || e.button !== 0) return;
     const id = h.dataset.row!;
     const cell = (el.closest("[data-col]") as HTMLElement | null)?.dataset.col ?? "name";
+    // Kontrak Excel (N1 §5.6): klik sel lain di grid yang sama mengonfirmasi edit aktif;
+    // jika rumus tidak valid, tetap tahan fokus di sel galat.
+    const ed = getEdit();
+    if (ed && (ed.id !== id || ed.col !== cell) && !commitEdit()) {
+      e.preventDefault();
+      (document.querySelector(".cell-ed") as HTMLElement | null)?.focus({ preventScroll: true });
+      return;
+    }
     if (el.closest("[data-tw]")) {
       toggleCollapse(id);
       return;
@@ -985,9 +1311,11 @@ export function RabDocument(_: { panelId: string }) {
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
   };
 
   const onWheel = (e: React.WheelEvent) => {
@@ -999,13 +1327,32 @@ export function RabDocument(_: { panelId: string }) {
 
   return (
     <div className="rab" ref={wrapRef} style={rowVars(widths) as CSSProperties}>
-      <FormulaBar p={p} activeCell={activeCell} edit={edit} />
       <div className="ptool">
-        <label className="srch" title="Saring baris (Ctrl+F)">
+        <label className="srch" title="Saring baris (Ctrl+F · Enter/F3 hasil berikutnya)">
           <Search />
-          <input id="rab-filter" value={filter} placeholder="Cari uraian / AHSP / kode…" onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (setFilter(""), rabApi.focus())} />
+          <input
+            id="rab-filter"
+            value={filter}
+            placeholder="Cari uraian / AHSP / kode…"
+            onChange={(e) => setFilter(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                setFilter("");
+                rabApi.focus();
+              } else if ((e.key === "Enter" || e.key === "F3") && filter.trim()) {
+                e.preventDefault();
+                stepMatch(e.shiftKey ? -1 : 1, filter, c, visible, sel);
+              }
+            }}
+          />
+          {filter && (
+            <button type="button" className="srch-x" aria-label="Hapus filter pencarian" title="Bersihkan (Esc)" onClick={() => { setFilter(""); rabApi.focus(); }}>
+              <X />
+            </button>
+          )}
         </label>
-        <select className="qfilter" data-qfilter value={qfilter} title="Filter cepat" onChange={(e) => setQfilter(e.target.value)}>
+        <select className="qfilter" data-qfilter aria-label="Filter cepat RAB" value={qfilter} title="Filter cepat" onChange={(e) => setQfilter(e.target.value)}>
           {QUICK_FILTER.map(([k, t]) => (
             <option key={k} value={k}>
               {t}
@@ -1013,45 +1360,50 @@ export function RabDocument(_: { panelId: string }) {
           ))}
         </select>
         <span className="sep" />
-        <button className="tbtn" onClick={() => setAllCollapsed(false)} title="Buka semua bab">
+        <button className="tbtn" onClick={() => setAllCollapsed(false)} aria-label="Buka semua bab" title="Buka semua bab">
           <ChevronsUpDown />
         </button>
-        <button className="tbtn" onClick={() => setAllCollapsed(true)} title="Lipat semua bab">
+        <button className="tbtn" onClick={() => setAllCollapsed(true)} aria-label="Lipat semua bab" title="Lipat semua bab">
           <ChevronsDownUp />
         </button>
-        <button className="tbtn" onClick={() => { const el = scrollRef.current; const r = activeCell ? visIndex.get(activeCell.id) : undefined; if (el && r !== undefined) el.scrollTop = Math.max(0, r * rowH - el.clientHeight / 2); }} title="Kembali ke pekerjaan aktif (Ctrl+G)">
+        <button className="tbtn" onClick={() => { const el = scrollRef.current; const r = activeCell ? visIndex.get(activeCell.id) : undefined; if (el && r !== undefined) el.scrollTop = Math.max(0, r * rowH - (el.clientHeight - headH) / 2); }} aria-label="Ke pekerjaan aktif" title="Kembali ke pekerjaan aktif (Ctrl+G)">
           <LocateFixed />
         </button>
-        <button className="tbtn" onClick={() => stepMatch(1, filter, c, visible, sel)} title="Hasil berikutnya (F3)">
-          <ChevronDown />
-        </button>
-        <button className="tbtn" onClick={() => stepMatch(-1, filter, c, visible, sel)} title="Hasil sebelumnya (Shift+F3)">
-          <ChevronUp />
-        </button>
+        {filter && (
+          <>
+            <button className="tbtn" onClick={() => stepMatch(-1, filter, c, visible, sel)} aria-label="Hasil sebelumnya" title="Hasil sebelumnya (Shift+F3)">
+              <ChevronUp />
+            </button>
+            <button className="tbtn" onClick={() => stepMatch(1, filter, c, visible, sel)} aria-label="Hasil berikutnya" title="Hasil berikutnya (F3)">
+              <ChevronDown />
+            </button>
+          </>
+        )}
         <span className="sep" />
-        <button className="tbtn" data-act="add-item" onClick={() => addAndEdit("item")} title="Tambah pekerjaan (Insert)">
+        <button className="tbtn dup" data-act="add-item" onClick={() => addAndEdit("item")} aria-label="Tambah pekerjaan" title="Tambah pekerjaan (Insert)">
           <Plus />
           <span className="lbl">Pekerjaan</span>
         </button>
-        <button className="tbtn" data-act="add-bab" onClick={() => addAndEdit("bab")} title="Tambah bab (Alt+B)">
+        <button className="tbtn dup" data-act="add-bab" onClick={() => addAndEdit("bab")} aria-label="Tambah bab" title="Tambah bab (Alt+B)">
           <Rows2 />
           <span className="lbl">Bab</span>
         </button>
-        <button className="tbtn" onClick={() => setFormulaBar(!formulaBar)} title="Tampilkan / sembunyikan formula bar">
+        <span className="sep" />
+        <button className={cls("tbtn", formulaBar && "on")} onClick={() => setFormulaBar(!formulaBar)} aria-label="Toggle formula bar" title="Tampilkan / sembunyikan formula bar">
           <LayoutTemplate />
         </button>
-        <button className="tbtn" data-act="columns" onClick={(e) => openMenu(e, columnMenu())} title="Atur kolom yang tampil">
+        <button className="tbtn" data-act="columns" onClick={(e) => openMenu(e, columnMenu())} aria-label="Atur kolom" title="Atur kolom yang tampil">
           <Columns3 />
+          <span className="lbl">Kolom</span>
         </button>
-        <span className="sep" />
-        <button className="tbtn" onClick={() => setDensity(density === "compact" ? "standard" : density === "standard" ? "comfortable" : "compact")} title={`Kepadatan: ${density}`}>
-          <Rows2 style={{ width: density === "compact" ? 12 : density === "standard" ? 15 : 19 }} />
+        <button className="tbtn" onClick={() => setDensity(density === "compact" ? "standard" : density === "standard" ? "comfortable" : "compact")} aria-label={`Kepadatan baris ${density}`} title={`Kepadatan baris: ${density === "compact" ? "Rapat" : density === "standard" ? "Standar" : "Lega"} — klik untuk ganti`}>
+          <Rows2 style={{ width: density === "compact" ? 12 : density === "standard" ? 14 : 17 }} />
         </button>
-        <button className="tbtn" onClick={() => setZoom(Math.max(0.75, Math.round((zoom - 0.1) * 10) / 10))} title="Perkecil (Ctrl+roda)">
+        <button className="tbtn" onClick={() => setZoom(Math.max(0.75, Math.round((zoom - 0.1) * 10) / 10))} aria-label="Perkecil" title="Perkecil (Ctrl+roda)">
           <ZoomOut />
         </button>
-        <span className="zoomlbl">{Math.round(zoom * 100)}%</span>
-        <button className="tbtn" onClick={() => setZoom(Math.min(1.5, Math.round((zoom + 0.1) * 10) / 10))} title="Perbesar (Ctrl+roda)">
+        <button className="zoomlbl" onClick={() => setZoom(1)} title="Kembalikan perbesaran ke 100%">{Math.round(zoom * 100)}%</button>
+        <button className="tbtn" onClick={() => setZoom(Math.min(1.5, Math.round((zoom + 0.1) * 10) / 10))} aria-label="Perbesar" title="Perbesar (Ctrl+roda)">
           <ZoomIn />
         </button>
         <span className="grow" />
@@ -1063,10 +1415,31 @@ export function RabDocument(_: { panelId: string }) {
             </button>
           </span>
         )}
-        {issueCount > 0 && <span className="chip warn" title="Jumlah pekerjaan bermasalah">{issueCount} !</span>}
-        {nNote > 0 && <span className="chip">{nNote} catatan</span>}
-        {edit && <span className="chip draft">Draf sel</span>}
+        {issueCount > 0 && (
+          <button
+            className={cls("chip warn btn-chip", qfilter === "iss" && "on")}
+            title={qfilter === "iss" ? "Tampilkan semua baris" : `Saring ${issueCount} pekerjaan bermasalah (klik kanan / klik untuk saring)`}
+            onClick={() => setQfilter(qfilter === "iss" ? "all" : "iss")}
+          >
+            <TriangleAlert style={{ width: 11, height: 11 }} /> {issueCount} periksa
+          </button>
+        )}
+        {nNote > 0 && (
+          <button
+            className={cls("chip btn-chip", qfilter === "note" && "on")}
+            title={qfilter === "note" ? "Tampilkan semua baris" : "Saring pekerjaan yang memiliki catatan"}
+            onClick={() => { setQfilter(qfilter === "note" ? "all" : "note"); openPanel("tool.note"); }}
+          >
+            {nNote} catatan
+          </button>
+        )}
+        {edit && (
+          <button className={cls("chip draft btn-chip", edit.error && "err")} onClick={() => (document.querySelector(".cell-ed") as HTMLElement | null)?.focus({ preventScroll: true })}>
+            {edit.error ? "Galat sel" : "Draf sel"}
+          </button>
+        )}
       </div>
+      <FormulaBar p={p} activeCell={activeCell} edit={edit} />
       <div
         className="rab-scroll"
         ref={scrollRef}
@@ -1077,7 +1450,7 @@ export function RabDocument(_: { panelId: string }) {
         onKeyDown={onKey}
         onCopy={(e) => {
           if (getEdit() || !c) return;
-          const t = selToTSV(visible, visIndex, gsel ?? { boxes: activeCell ? [{ a: activeCell, b: activeCell }] : [], active: activeCell! }, p, colKeys);
+          const t = selToTSV(visible, visIndex, gsel ?? { boxes: activeCell ? [{ a: activeCell, b: activeCell }] : [], active: activeCell! }, p, colKeys, cellVer);
           e.clipboardData.setData("text/plain", t);
           e.preventDefault();
         }}
@@ -1101,17 +1474,17 @@ export function RabDocument(_: { panelId: string }) {
           const hh = el.closest(".hc") as HTMLElement | null;
           if (hh) {
             const k = hh.dataset.col!;
-            openMenu(e, headerMenu(k));
+            openMenu(e, headerMenu(k, { x: e.clientX, y: e.clientY }));
             return;
           }
           const rh = el.closest("[data-row]") as HTMLElement | null;
           if (rh) rabRowMenu(rh.dataset.row!).length && openMenu(e, rabRowMenu(rh.dataset.row!));
         }}
       >
-        <div className="rab-inner">
-          <div className="rh">
-            {cols.map((x, i) => (
-              <div key={x.k} data-col={x.k} className={cls("hc", x.num && "num", x.k === "no" && "sk0", x.k === "name" && "sk1")} title={x.tip}>
+        <div className="rab-inner" role="treegrid" aria-label="Rencana Anggaran Biaya">
+          <div className="rh" role="row">
+            {cols.map((x) => (
+              <div key={x.k} role="columnheader" data-col={x.k} className={cls("hc", x.num && "num", x.k === "no" && "sk0", x.k === "name" && "sk1")} title={x.tip}>
                 {x.t}
                 <span className="col-rz" onPointerDown={(e) => startColResize(e, x.k)} onDoubleClick={() => autoFit(x.k)} title="Seret untuk mengubah lebar · klik ganda = lebar otomatis" />
               </div>
@@ -1130,8 +1503,11 @@ export function RabDocument(_: { panelId: string }) {
                 cols={cols}
                 edit={edit && edit.id === r.id ? edit : null}
                 collapsed={!!collapsed[r.id]}
-                total={c.total}
+                total={vok && vresp.status === "ok" ? vresp.response.direct : c.total}
                 notes={p.notes}
+                vrow={vresp.status === "ok" ? (vresp.byId.get(r.id) ?? null) : null}
+                vok={vok}
+                vtitle={vtitle}
               />
             ))}
             {fillGeom && <div className="fill-handle" style={{ left: fillGeom.left, top: fillGeom.top }} onPointerDown={beginFill} title="Tarik untuk mengisi ke bawah (pola seleksi)" />}
@@ -1165,25 +1541,71 @@ export function RabDocument(_: { panelId: string }) {
         <span>
           {c.nItems} pekerjaan · {visible.length} baris
         </span>
+        {(() => {
+          if (!gsel) return null;
+          const seen = new Set<string>();
+          let nNum = 0;
+          let sumV = 0;
+          let isMoney = false;
+          let isVol = false;
+          for (const box of gsel.boxes) {
+            const ri0 = visIndex.get(box.a.id);
+            const ri1 = visIndex.get(box.b.id);
+            const ci0 = colIndex.get(box.a.col);
+            const ci1 = colIndex.get(box.b.col);
+            if (ri0 === undefined || ri1 === undefined || ci0 === undefined || ci1 === undefined) continue;
+            for (let i = Math.min(ri0, ri1); i <= Math.max(ri0, ri1); i++) {
+              const r = visible[i];
+              if (!r || r.type !== "item") continue;
+              for (let j = Math.min(ci0, ci1); j <= Math.max(ci0, ci1); j++) {
+                const ck = colKeys[j];
+                if (ck !== "vol" && ck !== "price" && ck !== "total") continue;
+                const key = `${r.id}:${ck}`;
+                if (seen.has(key)) continue;
+                seen.add(key);
+                const vr = cellVer?.get(r.id);
+                if (ck === "vol") { sumV += vr ? vr.qty : r.volume; isVol = true; nNum++; }
+                else if (ck === "price" && vr && (r.ahsp || r.item.price !== undefined)) { sumV += vr.hsp; isMoney = true; nNum++; }
+                else if (ck === "total" && vr) { sumV += vr.amount; isMoney = true; nNum++; }
+              }
+            }
+          }
+          if (nNum < 2) return null;
+          const label = isMoney && !isVol ? `Rp ${rp(sumV)}` : fmt(sumV, 2);
+          return (
+            <span className="sel-stat" data-sel-stat title={`Jumlah ${nNum} sel angka terpilih (hanya baris pekerjaan, tidak menghitung ulang subtotal bab)`}>
+              Dipilih {nNum} · Σ <b>{label}</b>
+            </span>
+          );
+        })()}
         <span className="grow" />
-        <span title="Biaya langsung (dasar RAP)">
-          Biaya langsung <b>Rp {rp(sum.rap)}</b>
-        </span>
-        <span title="Jumlah harga sebelum pajak (A)">
-          Jumlah <b>Rp {rp(sum.a)}</b>
-        </span>
-        <span className="opt" title={`Dasar pengenaan pajak = A − NONPPN (${rp(sum.x)})`}>
-          DPP <b>Rp {rp(sum.dpp)}</b>
-        </span>
-        <span className="opt">
-          PPN {fmt(sum.ppnRate, 0)}% <b>Rp {rp(sum.pajak)}</b>
-        </span>
-        <span className="tot" title="Total akhir termasuk pajak">
-          Total <b>Rp {rp(sum.totalAkhir)}</b>
-        </span>
-        {bulatInfo && (
-          <span className="opt" title="Pembulatan ke bawah kelipatan Rp1.000">
-            dibulatkan <b>Rp {rp(sum.bulat)}</b>
+        {sum ? (
+          <>
+            <span className="sb" data-sb="engine" title={ver.modeLabel}>{ver.modeLabel}</span>
+            <span className="opt3" title="Biaya langsung kanonis (dasar RAP) via mesin berversi">
+              Biaya langsung <b>Rp {rp(sum.rap)}</b>
+            </span>
+            <span className="opt2" title="Jumlah sebelum pajak (A, markup proyek sekali)">
+              Jumlah <b>Rp {rp(sum.a)}</b>
+            </span>
+            <span className="opt" title={`Dasar pengenaan pajak = A − NONPPN dari Item.source (${rp(sum.x)})`}>
+              DPP <b>Rp {rp(sum.dpp)}</b>
+            </span>
+            <span className="opt">
+              PPN {fmt(sum.ppnRate, 0)}% <b>Rp {rp(sum.pajak)}</b>
+            </span>
+            <span className="tot" title="Total akhir termasuk pajak (sebelum pembulatan proyek)">
+              Total <b>Rp {rp(sum.totalAkhir)}</b>
+            </span>
+            {bulatInfo && (
+              <span className="opt3" title="Total sesudah pembulatan proyek kanonis">
+                dibulatkan <b>Rp {rp(sum.bulat)}</b>
+              </span>
+            )}
+          </>
+        ) : (
+          <span className="opt err" data-total-unavailable title={ver.status === "loading" ? "Menghitung via invoke next_compute…" : verMsg}>
+            {ver.status === "loading" ? "Menghitung…" : ver.modeLabel}
           </span>
         )}
       </div>

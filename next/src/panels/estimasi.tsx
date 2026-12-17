@@ -1,20 +1,21 @@
 "use client";
 // Panel estimasi: AHSP, volume, kalkulator bergambar, properties, database master.
 import { useId, useRef, useState, type ReactNode } from "react";
-import { Calculator, Database, Plus, Ruler, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { ArrowRight, Calculator, Database, ExternalLink, PanelTopClose, PanelTopOpen, Plus, Ruler, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { cls } from "@/core/cls";
 import { fmt, fmtKoef, parseNum } from "@/core/format";
 import { usePersistScroll } from "@/core/store";
 import { PRICE_SOURCE, priceBook } from "@/data/master";
 import { matchEls } from "@/domain/bim";
-import { activities, activityOf, ahspByCode, ahspCalc, ahspUsage, ancestors, ohpPct, projectAhsp, projectResources } from "@/domain/compute";
-import type { VolKind, VolRow } from "@/domain/types";
+import { activities, activityOf, ahspByCode, ahspUsage, ancestors, ohpPct, projectAhsp, projectResources } from "@/domain/compute";
+import { useVersionedRows, versionedAnalysisSync } from "@/adapters/compute";
+import type { Project, VolKind, VolRow } from "@/domain/types";
 import { FIELD_LABEL, VOL_KINDS, volRowValue, volSum, type VolField } from "@/domain/volume";
 import { addVolRow } from "@/registry/commands";
 import { openMenu, toast } from "@/state/app";
-import { openPanel } from "@/state/layout";
+import { isPanelVisible, openPanel, useLayout } from "@/state/layout";
 import { manualVolRow, mutate, setVolRows, updateItem, useComputed, useProject } from "@/state/project";
-import { selectItem, usePid, useSel, useUi } from "@/state/ui";
+import { selectItem, setUi, usePid, useSel, useUi } from "@/state/ui";
 import { ContextBar, Empty, SimTag, useCtxRow, type PanelProps } from "./common";
 
 const numStr = (n: number) => String(Math.round(n * 1e6) / 1e6).replace(".", ",");
@@ -111,38 +112,93 @@ export function TextInput({ value, onCommit, placeholder, draftKey }: { value: s
 }
 
 // ---------- AHSP ----------
-export function AhspTable({ code, pct, priceOv }: { code: string; pct: number; priceOv?: Record<string, number> }) {
+function jumpToResource(kind: "upah" | "bahan" | "alat", id: string) {
+  setUi("db.tab", kind);
+  setUi("db.resTab", kind);
+  setUi("db.q", id);
+  openPanel("tool.db");
+  setTimeout(() => {
+    const inp = document.querySelector<HTMLInputElement>(`input[data-db="${CSS.escape(id)}"]`);
+    inp?.focus({ preventScroll: true });
+    inp?.select();
+  }, 60);
+}
+
+function jumpToAhspDoc(code: string) {
+  setUi("ahspdoc.sel", code);
+  setUi("ahspdoc.q", "");
+  openPanel("doc.ahsp");
+}
+
+/** Teks HSP daftar analisa dari mesin berversi (L95); "—" bila jalur sinkron tidak tersedia (bukan angka legacy). */
+function hspText(p: Project, code: string): string {
+  const va = versionedAnalysisSync(p, code);
+  return va.status === "ok" ? fmt(va.hsp, 2) : "—";
+}
+
+export function AhspTable({ code, pct, priceOv, firstHeadRow }: { code: string; pct: number; priceOv?: Record<string, number>; firstHeadRow?: ReactNode }) {
   const proj = useProject();
-  const calc = ahspCalc(code, pct, priceOv, proj);
-  if (!calc) return <Empty icon={Calculator} title={`AHSP ${code} tidak ditemukan di database`} />;
-  const sec = (kind: "upah" | "bahan" | "alat", label: string, sum: number): ReactNode => {
-    const ls = calc.lines.filter((l) => l.r.kind === kind);
+  // Details analisa dari mesin berversi (L95): komponen per satuan kanonis atas DTO yang sama
+  // dengan total resmi. Prop pct legacy + priceOv tidak lagi dipakai untuk angka di sini —
+  // tarif efektif & override datang dari mesin/DTO (K1); tanda tangan dipertahankan agar
+  // pemanggil lama (database/laporan) tidak berubah.
+  void pct; void priceOv;
+  if (!proj) return null;
+  const va = versionedAnalysisSync(proj, code);
+  if (va.status === "missing") return <Empty icon={Calculator} title={`AHSP ${code} tidak ditemukan di database`} />;
+  const resById = new Map(projectResources(proj).map((r) => [r.id, r]));
+  const factor = priceBook(proj.info.priceBookId).factor;
+  const engineChip = <div className="muted small" data-sb="engine" title="Sumber angka details analisa per satuan">{va.modeLabel} — details analisa kanonis</div>;
+  if (va.status !== "ok") {
+    return (
+      <>
+        {engineChip}
+        <p className="calc-line" role="alert">{va.message} Angka legacy tidak ditampilkan sebagai pengganti.</p>
+      </>
+    );
+  }
+  const sec = (kind: "upah" | "bahan" | "alat", label: string): ReactNode => {
+    const ls = va.lines.filter((l) => resById.get(l.code)?.kind === kind);
     if (!ls.length) return null;
+    const sum = ls.reduce((s, l) => s + l.amount, 0);
     return (
       <>
         <tr className="sec">
           <td colSpan={5}>{label}</td>
           <td className="num">{fmt(sum, 2)}</td>
         </tr>
-        {ls.map((l) => (
-          <tr key={l.r.id}>
-            <td className="code">{l.r.id}{l.overridden && <i className="tg ov" title={`Disesuaikan proyek dari Rp ${fmt(l.r.price, 0)}`}>P</i>}</td>
-            <td>{l.r.name}</td>
-            <td>{l.r.unit}</td>
-            <td className="num">{fmtKoef(l.coef)}</td>
-            <td className="num">{fmt(l.effPrice, 2)}</td>
-            <td className="num">{fmt(l.amount, 2)}</td>
-          </tr>
-        ))}
+        {ls.map((l) => {
+          const r = resById.get(l.code);
+          const live = r ? r.price * factor : l.unitPrice;
+          const overridden = l.unitPrice !== live;
+          return (
+            <tr key={l.code}>
+              <td className="code">
+                <button type="button" className="code-lnk" title={`Buka & ubah harga dasar ${l.code} (${r?.name ?? l.code}) di Database Master`} onClick={() => jumpToResource(kind, l.code)}>
+                  {l.code}
+                </button>
+                {overridden && <i className="tg ov" title={`Harga efektif kanonis Rp ${fmt(l.unitPrice, 0)} (master hidup Rp ${fmt(live, 0)})`}>P</i>}
+              </td>
+              <td>{r?.name ?? l.code}</td>
+              <td>{r?.unit ?? ""}</td>
+              <td className="num koef">{l.divisor !== 1 ? `${fmtKoef(l.coef)} ÷${fmtKoef(l.divisor)}` : fmtKoef(l.coef)}</td>
+              <td className="num">{fmt(l.unitPrice, 2)}</td>
+              <td className="num">{fmt(l.amount, 2)}</td>
+            </tr>
+          );
+        })}
       </>
     );
   };
   return (
-    <table className="tbl">
+    <>
+      {engineChip}
+      <table className="tbl ahsp-tbl">
       <thead>
+        {firstHeadRow}
         <tr>
           <th style={{ width: 46 }}>Kode</th>
-          <th>Uraian</th>
+          <th style={{ minWidth: 140 }}>Uraian</th>
           <th style={{ width: 48 }}>Sat</th>
           <th className="num" style={{ width: 78 }}>Koefisien</th>
           <th className="num" style={{ width: 112 }}>Harga Dasar (Rp)</th>
@@ -150,32 +206,49 @@ export function AhspTable({ code, pct, priceOv }: { code: string; pct: number; p
         </tr>
       </thead>
       <tbody>
-        {sec("upah", "A. TENAGA KERJA", calc.upah)}
-        {sec("bahan", "B. BAHAN", calc.bahan)}
-        {sec("alat", "C. PERALATAN", calc.alat)}
+        {sec("upah", "A. TENAGA KERJA")}
+        {sec("bahan", "B. BAHAN")}
+        {sec("alat", "C. PERALATAN")}
+        {va.lines.length === 0 && va.missing.length === 0 && (
+          <tr className="neg">
+            <td className="code">{code}</td>
+            <td colSpan={4}>AHSP belum memiliki komponen — harga satuan Rp0 (galat)</td>
+            <td className="num">—</td>
+          </tr>
+        )}
+        {va.missing.map((id) => (
+          <tr key={id} className="neg">
+            <td className="code">{id}</td>
+            <td colSpan={4}>Komponen hilang dari database — harga belum lengkap (galat)</td>
+            <td className="num">—</td>
+          </tr>
+        ))}
       </tbody>
       <tfoot>
         <tr>
           <td colSpan={5}>D. Jumlah harga tenaga, bahan dan peralatan (A + B + C)</td>
-          <td className="num">{fmt(calc.direct, 2)}</td>
+          <td className="num">{fmt(va.perUnit, 2)}</td>
         </tr>
         <tr>
-          <td colSpan={5}>E. Overhead dan profit {fmt(pct, 0)}% × D</td>
-          <td className="num">{fmt(calc.ohp, 2)}</td>
+          <td colSpan={5}>E. Overhead analisa {fmt(va.rate, 2)}% × D (K1: tarif AHSP hanya hidup bila markup proyek 0; markup proyek diterapkan sekali di rekap RAB)</td>
+          <td className="num">{fmt(va.hsp - va.perUnit, 2)}</td>
         </tr>
         <tr className="grand">
-          <td colSpan={5}>F. Harga Satuan Pekerjaan per {calc.a.unit} (D + E)</td>
-          <td className="num">{fmt(calc.total, 2)}</td>
+          <td colSpan={5}>F. Harga Satuan Pekerjaan per satuan (D + E)</td>
+          <td className="num">{fmt(va.hsp, 2)}</td>
         </tr>
       </tfoot>
-    </table>
+      </table>
+    </>
   );
 }
 
 export function DetailAhspPanel({ panelId }: PanelProps) {
   const { p, c, row } = useCtxRow(panelId);
   const ref = usePersistScroll(`ahsp:${panelId}`);
+  const vresp = useVersionedRows(p);
   if (!p || !c) return null;
+  const vrow = vresp.status === "ok" && row ? (vresp.byId.get(row.id) ?? null) : null;
   const usage = row?.ahsp ? ahspUsage(c, row.ahsp) : [];
   const a = row?.ahsp ? ahspByCode(p, row.ahsp) : null;
   return (
@@ -185,9 +258,15 @@ export function DetailAhspPanel({ panelId }: PanelProps) {
         row={row}
         extra={
           a && (
-            <button className="lnk" title="Satu kode AHSP dapat dipakai pada banyak pekerjaan dengan volume berbeda" onClick={(e) => openMenu(e, [{ head: `AHSP ${a.code} dipakai pada` }, ...usage.map((u) => ({ label: `${u.path}  ${u.name} — ${fmt(u.volume, 2)} ${u.unit}`, checked: u.id === row?.id, run: () => selectItem(u.id, true) }))])}>
-              dipakai di {usage.length} pekerjaan
-            </button>
+            <>
+              <button className="lnk" title="Satu kode AHSP dapat dipakai pada banyak pekerjaan dengan volume berbeda" onClick={(e) => openMenu(e, [{ head: `AHSP ${a.code} dipakai pada` }, ...usage.map((u) => ({ label: `${u.path}  ${u.name} — ${fmt(u.volume, 2)} ${u.unit}`, checked: u.id === row?.id, run: () => selectItem(u.id, true) }))])}>
+                dipakai di {usage.length} pekerjaan
+              </button>
+              <button className="tbtn" title={`Buka ${a.code} pada dokumen Analisa Harga`} onClick={() => jumpToAhspDoc(a.code)}>
+                <ExternalLink />
+                <span className="lbl">Analisa Harga</span>
+              </button>
+            </>
           )
         }
       />
@@ -195,11 +274,14 @@ export function DetailAhspPanel({ panelId }: PanelProps) {
         {!row ? (
           <Empty icon={Calculator} title="Pilih pekerjaan di RAB untuk melihat analisa harganya" />
         ) : row.type === "group" ? (
-          <Empty icon={Calculator} title="Baris ini adalah kelompok">
-            Pilih salah satu pekerjaan di dalamnya untuk melihat analisa harga satuan.
+          <Empty icon={Calculator} title={`Kelompok ${row.no || row.path} — ${row.name || "(tanpa nama)"}`}>
+            <span>
+              Subtotal: <b>{vrow ? `Rp ${fmt(vrow.amount, 0)}` : "—"}</b> · {row.nItems} pekerjaan · Bobot {vrow && vresp.status === "ok" && vresp.response.direct > 0 ? fmt((vrow.amount / vresp.response.direct) * 100, 2) : "—"}% · {vresp.modeLabel}
+            </span>
+            <span>Pilih salah satu pekerjaan di dalamnya untuk melihat analisa harga satuan.</span>
           </Empty>
         ) : !row.ahsp ? (
-          <Empty icon={Calculator} title={row.price > 0 ? `Harga langsung Rp ${fmt(row.price, 2)} / ${row.unit || "sat"} (tanpa analisa)` : "Pekerjaan ini belum memiliki harga satuan"}>
+          <Empty icon={Calculator} title={vrow && vrow.hsp > 0 ? `Harga langsung Rp ${fmt(vrow.hsp, 2)} / ${row.unit || "sat"} (tanpa analisa)` : vresp.status !== "ok" ? `Harga satuan belum tersedia — ${vresp.modeLabel}` : "Pekerjaan ini belum memiliki harga satuan"}>
             Ketik kode pada kolom Kode AHSP, atau klik ganda sebuah analisa di Database Master.
             <button className="btn" onClick={() => openPanel("tool.db")}>
               <Database /> Buka Database Master
@@ -214,7 +296,11 @@ export function DetailAhspPanel({ panelId }: PanelProps) {
             </div>
             <AhspTable code={row.ahsp} pct={ohpPct(p)} priceOv={p.priceOv} />
             <div className="calc-line">
-              Jumlah harga pekerjaan = volume × HSP = {fmt(row.volume, 2)} {row.unit} × Rp {fmt(row.price, 2)} = <b>Rp {fmt(row.total, 2)}</b>
+              {vrow ? (
+                <>Jumlah harga pekerjaan = volume × HSP = {fmt(vrow.qty, 2)} {row.unit} × Rp {fmt(vrow.hsp, 2)} = <b>Rp {fmt(vrow.amount, 2)}</b> · {vresp.modeLabel}</>
+              ) : (
+                <>Jumlah harga pekerjaan belum tersedia — {vresp.modeLabel}{vresp.status === "loading" || vresp.status === "ok" ? "" : ` (${vresp.message})`}</>
+              )}
             </div>
           </>
         )}
@@ -230,8 +316,10 @@ export function AhspDoc(_: PanelProps) {
   const [q, setQ] = useUi("ahspdoc.q", "");
   const [pick, setPick] = useUi<string>("ahspdoc.sel", "B.02");
   const [follow, setFollow] = useUi("ahspdoc.follow", true);
+  const [listOpen, setListOpen] = useUi("ahspdoc.listOpen", true);
   const listRef = usePersistScroll("ahspdoc:list");
   const detRef = usePersistScroll("ahspdoc:det");
+  const vresp = useVersionedRows(p);
   if (!p || !c) return null;
   const row = sel ? c.byId.get(sel) : null;
   const code = follow && row?.ahsp && !!ahspByCode(p, row.ahsp) ? row.ahsp : pick;
@@ -245,50 +333,63 @@ export function AhspDoc(_: PanelProps) {
   return (
     <div className="pan">
       <div className="ptool">
-        <label className="srch">
-          <Search />
-          <input value={q} placeholder="Cari kode / uraian AHSP…" onChange={(e) => setQ(e.target.value)} />
-        </label>
+        <button className="tbtn" data-act="ahsp-toggle-list" title={listOpen ? "Sembunyikan daftar AHSP agar rincian & koefisien memakai seluruh ruang" : "Tampilkan daftar AHSP"} onClick={() => setListOpen(!listOpen)}>
+          {listOpen ? <PanelTopClose /> : <PanelTopOpen />}
+          <span className="lbl">{listOpen ? "Lipat daftar" : "Daftar AHSP"}</span>
+        </button>
+        {listOpen && (
+          <label className="srch">
+            <Search />
+            <input value={q} placeholder="Cari kode / uraian AHSP…" onChange={(e) => setQ(e.target.value)} />
+            {q && (
+              <button type="button" className="srch-x" aria-label="Bersihkan pencarian" onClick={() => setQ("")}>
+                <X />
+              </button>
+            )}
+          </label>
+        )}
         <label className="chk" title="Bila aktif, analisa yang tampil mengikuti pekerjaan yang dipilih di RAB">
           <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> Ikuti pekerjaan aktif
         </label>
         <span className="grow" />
         <span className="muted">
-          {projectAhsp(p).length} analisa · overhead + profit {fmt(pc, 0)}%
+          {projectAhsp(p).length} analisa · OHP {fmt(pc, 0)}%
         </span>
       </div>
-      <div className="two">
-        <div className="two-a" ref={listRef}>
-          <table className="tbl hover">
-            <thead>
-              <tr>
-                <th style={{ width: 48 }}>Kode</th>
-                <th>Uraian Analisa</th>
-                <th style={{ width: 40 }}>Sat</th>
-                <th className="num" style={{ width: 104 }}>HSP (Rp)</th>
-                <th className="num" style={{ width: 44 }} title="Jumlah pekerjaan RAB yang memakai analisa ini">Pakai</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((x) => (
-                <tr
-                  key={x.code}
-                  className={cls(x.code === code && "sel")}
-                  onClick={() => {
-                    setPick(x.code);
-                    if (follow && row?.ahsp !== x.code) setFollow(false);
-                  }}
-                >
-                  <td className="code">{x.code}</td>
-                  <td>{x.name}</td>
-                  <td>{x.unit}</td>
-                  <td className="num">{fmt(ahspCalc(x.code, pc, p.priceOv, p)?.total ?? 0, 2)}</td>
-                  <td className="num">{count.get(x.code) ?? "—"}</td>
+      <div className={cls("two ahsp-split", !listOpen && "det-only")}>
+        {listOpen && (
+          <div className="two-a" ref={listRef}>
+            <table className="tbl hover ahsp-list">
+              <thead>
+                <tr>
+                  <th style={{ width: 48 }}>Kode</th>
+                  <th style={{ minWidth: 150 }}>Uraian Analisa</th>
+                  <th style={{ width: 40 }}>Sat</th>
+                  <th className="num" style={{ width: 104 }}>HSP (Rp)</th>
+                  <th className="num" style={{ width: 44 }} title="Jumlah pekerjaan RAB yang memakai analisa ini">Pakai</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {list.map((x) => (
+                  <tr
+                    key={x.code}
+                    className={cls(x.code === code && "sel")}
+                    onClick={() => {
+                      setPick(x.code);
+                      if (follow && row?.ahsp !== x.code) setFollow(false);
+                    }}
+                  >
+                    <td className="code">{x.code}</td>
+                    <td>{x.name}</td>
+                    <td>{x.unit}</td>
+                    <td className="num">{hspText(p, x.code)}</td>
+                    <td className="num">{count.get(x.code) ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
         <div className="two-b" ref={detRef}>
           {a ? (
             <>
@@ -304,24 +405,27 @@ export function AhspDoc(_: PanelProps) {
                 )}
               </div>
               <AhspTable code={a.code} pct={pc} priceOv={p.priceOv} />
-              <div className="sub-h">Dipakai pada {usage.length} pekerjaan RAB</div>
-              <table className="tbl hover">
-                <tbody>
-                  {usage.map((u) => (
-                    <tr key={u.id} className={cls(u.id === sel && "sel")} onClick={() => selectItem(u.id, true)}>
-                      <td className="code" style={{ width: 70 }}>{u.path}</td>
-                      <td>{u.name}</td>
-                      <td className="num" style={{ width: 90 }}>{fmt(u.volume, 2)} {u.unit}</td>
-                      <td className="num" style={{ width: 120 }}>{fmt(u.total, 2)}</td>
-                    </tr>
-                  ))}
-                  {!usage.length && (
-                    <tr>
-                      <td className="muted">Belum dipakai pada proyek ini.</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+              <div className="muted small ahsp-tip">Klik kode sumber daya (mis. L01/M06) untuk langsung mengubah harga dasarnya di Database Master.</div>
+              <details className="ahsp-usage" open={usage.length > 0 && usage.length <= 6}>
+                <summary className="sub-h">Dipakai pada {usage.length} pekerjaan RAB</summary>
+                <table className="tbl hover">
+                  <tbody>
+                    {usage.map((u) => (
+                      <tr key={u.id} className={cls(u.id === sel && "sel")} onClick={() => selectItem(u.id, true)}>
+                        <td className="code" style={{ width: 70 }}>{u.path}</td>
+                        <td>{u.name}</td>
+                        <td className="num" style={{ width: 90 }}>{fmt(u.volume, 2)} {u.unit}</td>
+                        <td className="num" style={{ width: 120 }}>{vresp.status === "ok" ? fmt(vresp.byId.get(u.id)?.amount ?? 0, 2) : "—"}</td>
+                      </tr>
+                    ))}
+                    {!usage.length && (
+                      <tr>
+                        <td className="muted">Belum dipakai pada proyek ini.</td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </details>
             </>
           ) : (
             <Empty icon={Calculator} title="Pilih analisa pada daftar" />
@@ -504,7 +608,11 @@ export function VolumePanel({ panelId }: PanelProps) {
                 </tbody>
                 <tfoot>
                   <tr className="grand">
-                    <td colSpan={9}>Jumlah volume ({rows.length} baris) → kolom Volume di RAB</td>
+                    <td colSpan={9}>
+                      <span className="vol-tot-lbl">
+                        Jumlah volume ({rows.length} baris) <ArrowRight className="ico-in" aria-hidden /> kolom Volume di RAB
+                      </span>
+                    </td>
                     <td className="num">{fmt(volSum(rows), 3)}</td>
                     <td />
                   </tr>
@@ -590,6 +698,13 @@ export function CalcPanel(_: PanelProps) {
 }
 
 // ---------- Properties ----------
+const R = ({ k, children, title }: { k: string; children: ReactNode; title?: string }) => (
+  <>
+    <dt title={title}>{k}</dt>
+    <dd>{children}</dd>
+  </>
+);
+
 export function PropertiesPanel({ panelId }: PanelProps) {
   const { p, c, row } = useCtxRow(panelId);
   const ref = usePersistScroll(`props:${panelId}`);
@@ -605,12 +720,6 @@ export function PropertiesPanel({ panelId }: PanelProps) {
   const els = matchEls(row.item.el);
   const actId = activityOf(p, c, row.id);
   const act = actId ? activities(p).find((a) => a.id === actId) : null;
-  const R = ({ k, children, title }: { k: string; children: ReactNode; title?: string }) => (
-    <>
-      <dt title={title}>{k}</dt>
-      <dd>{children}</dd>
-    </>
-  );
   return (
     <div className="pan">
       <ContextBar panelId={panelId} row={row} />
@@ -646,7 +755,11 @@ export function PropertiesPanel({ panelId }: PanelProps) {
               <R k="Volume">
                 <span className="num b">{fmt(row.volume, 3)}</span> {row.unit}
               </R>
-              <R k="Sumber volume">{row.src === "bim" ? `Rincian dari model (simulasi), ${row.item.vol?.length} baris` : row.src === "rinci" ? `Rincian volume, ${row.item.vol?.length} baris` : "Input langsung"}</R>
+              <R k="Sumber volume">
+                <button type="button" className="lnk" onClick={() => openPanel("tool.vol")} title="Buka panel Rincian Volume">
+                  {row.src === "bim" ? `Rincian dari model (simulasi), ${row.item.vol?.length} baris` : row.src === "rinci" ? `Rincian volume, ${row.item.vol?.length} baris` : "Input langsung"}
+                </button>
+              </R>
               <R k="Harga satuan">
                 <span className="num b">Rp {fmt(row.price, 2)}</span>
               </R>
@@ -700,9 +813,16 @@ export function DatabasePanel(_: PanelProps) {
   const p = useProject();
   const c = useComputed();
   const sel = useSel();
+  const layout = useLayout();
   const [tab, setTab] = useUi("db.tab", "ahsp");
+  const [resTab, setResTab] = useUi("db.resTab", "upah");
   const [q, setQ] = useUi("db.q", "");
-  const ref = usePersistScroll(`db:${tab}`);
+  // Saat panel Analisa Harga (doc.ahsp) sudah terlihat berdampingan, sembunyikan tab daftar AHSP
+  // yang duplikat dan fokuskan Database Master pada harga dasar penyusun (Upah/Bahan/Alat).
+  const ahspDocVisible = isPanelVisible(layout, "doc.ahsp");
+  const visibleTabs = ahspDocVisible ? DB_TABS.filter(([k]) => k !== "ahsp") : DB_TABS;
+  const effTab = ahspDocVisible && tab === "ahsp" ? (resTab === "bahan" || resTab === "alat" ? resTab : "upah") : tab;
+  const ref = usePersistScroll(`db:${effTab}`);
   if (!p || !c) return null;
   const pc = ohpPct(p);
   const ql = q.trim().toLowerCase();
@@ -718,27 +838,34 @@ export function DatabasePanel(_: PanelProps) {
   const used = new Map<string, number>();
   projectAhsp(p).forEach((a) => a.comps.forEach(([id]) => used.set(id, (used.get(id) ?? 0) + 1)));
   return (
-    <div className="pan">
+    <div className="pan db-pan">
       <div className="ptool">
         <div className="seg">
-          {DB_TABS.map(([k, t]) => (
-            <button key={k} className={cls(tab === k && "on")} onClick={() => setTab(k)}>
+          {visibleTabs.map(([k, t]) => (
+            <button
+              key={k}
+              className={cls(effTab === k && "on")}
+              onClick={() => {
+                setTab(k);
+                if (k !== "ahsp") setResTab(k);
+              }}
+            >
               {t}
             </button>
           ))}
         </div>
         <label className="srch">
           <Search />
-          <input value={q} placeholder="Cari…" onChange={(e) => setQ(e.target.value)} />
+          <input value={q} placeholder={effTab === "ahsp" ? "Cari AHSP…" : "Cari harga dasar…"} onChange={(e) => setQ(e.target.value)} />
           {q && (
-            <button onClick={() => setQ("")}>
+            <button type="button" className="srch-x" aria-label="Bersihkan pencarian" onClick={() => setQ("")}>
               <X />
             </button>
           )}
         </label>
       </div>
       <div className="pan-body" ref={ref}>
-        {tab === "ahsp" ? (
+        {effTab === "ahsp" ? (
           <table className="tbl hover">
             <thead>
               <tr>
@@ -754,24 +881,24 @@ export function DatabasePanel(_: PanelProps) {
                   <td className="code">{a.code}</td>
                   <td>{a.name}</td>
                   <td>{a.unit}</td>
-                  <td className="num">{fmt(ahspCalc(a.code, pc, p.priceOv, p)?.total ?? 0, 2)}</td>
+                  <td className="num">{hspText(p, a.code)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         ) : (
-          <table className="tbl hover">
+          <table className="tbl hover db-res-tbl">
             <thead>
               <tr>
                 <th style={{ width: 46 }}>Kode</th>
                 <th>Uraian</th>
-                <th style={{ width: 48 }}>Sat</th>
-                <th className="num" style={{ width: 100 }}>Harga (Rp)</th>
-                <th className="num" style={{ width: 50 }} title="Jumlah AHSP yang memakai sumber daya ini">AHSP</th>
+                <th style={{ width: 46 }}>Sat</th>
+                <th className="num" style={{ width: 96 }}>Harga (Rp)</th>
+                <th className="num col-ahsp-n" style={{ width: 48 }} title="Jumlah AHSP yang memakai sumber daya ini">AHSP</th>
               </tr>
             </thead>
             <tbody>
-              {projectResources(p).filter((r) => r.kind === tab && (!ql || r.name.toLowerCase().includes(ql) || r.id.toLowerCase().includes(ql))).map((r) => (
+              {projectResources(p).filter((r) => r.kind === effTab && (!ql || r.name.toLowerCase().includes(ql) || r.id.toLowerCase().includes(ql))).map((r) => (
                 <tr key={r.id}>
                   <td className="code">{r.id}{p.priceOv?.[r.id] !== undefined && <i className="tg ov" title={`Disesuaikan proyek: Rp ${fmt(r.price, 0)} (master)`}>P</i>}</td>
                   <td>{r.name}</td>
@@ -779,7 +906,7 @@ export function DatabasePanel(_: PanelProps) {
                   <td className="num">
                     <input className="ni num db-price" data-db={r.id} defaultValue={fmt((p.priceOv?.[r.id] ?? r.price * priceBook(p.info.priceBookId).factor), 0)} title="Enter = simpan penyesuaian proyek · kosongkan untuk kembali ke master" onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} onBlur={(e) => commitPriceOv(r, e.target.value)} />
                   </td>
-                  <td className="num">{used.get(r.id) ?? 0}</td>
+                  <td className="num col-ahsp-n">{used.get(r.id) ?? 0}</td>
                 </tr>
               ))}
             </tbody>
@@ -787,7 +914,11 @@ export function DatabasePanel(_: PanelProps) {
         )}
       </div>
       <div className="pfoot">
-        {tab === "ahsp" ? "Klik ganda analisa untuk menerapkannya. Harga dasar dapat disesuaikan per proyek." : PRICE_SOURCE}
+        {effTab === "ahsp"
+          ? "Klik ganda analisa untuk menerapkannya."
+          : ahspDocVisible
+            ? "Harga dasar penyusun (daftar AHSP tampil di panel Analisa Harga)."
+            : PRICE_SOURCE}
         {nOv > 0 && (
           <>
             <span className="chip warn">{nOv} penyesuaian harga proyek</span>

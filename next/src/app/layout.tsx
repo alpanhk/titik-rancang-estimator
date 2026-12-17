@@ -4,7 +4,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Titik Rancang Estimator NEXT",
-  description: "Prototipe Putaran 1 — workspace profesional untuk RAB, AHSP, quantity takeoff, BIM 4D/5D.",
+  description: "Workspace desktop-class untuk estimasi RAB, AHSP, quantity takeoff, progres opname, dan BIM 4D/5D.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

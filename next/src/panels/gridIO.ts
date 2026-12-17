@@ -1,7 +1,7 @@
 // Katalog kolom lembar RAB + utilitas salin/tempel/validasi impor (murni, dapat diuji terpisah).
 import { AHSP_MAP, AHSP_LIST } from "@/data/master";
 import { ahspCalc, ohpPct, type Computed, type Row } from "@/domain/compute";
-import { isNonTaxable } from "@/domain/compute";
+import { exportTaxMarker } from "./exportFiles";
 import { fmt } from "@/core/format";
 import { parseNumeric } from "@/domain/formula";
 import type { Project } from "@/domain/types";
@@ -34,20 +34,20 @@ export interface ColDef {
 
 /** Urutan kolom bawaan; kolom di luar daftar tidak pernah tersedia. */
 export const ALL_COLS: ColDef[] = [
-  { k: "no", t: "No", tip: "Nomor struktur (otomatis)", w: 62, editable: "none", def: true },
+  { k: "no", t: "No", tip: "Nomor struktur (otomatis)", w: 58, editable: "none", def: true },
   { k: "wbs", t: "Kode WBS", tip: "Kode struktur pekerjaan", w: 78, editable: "none" },
   { k: "code", t: "Kode Pekerjaan", tip: "Kode pekerjaan bebas (opsional)", w: 96, editable: "cell" },
-  { k: "name", t: "Uraian Pekerjaan", tip: "Uraian pekerjaan — Enter / F2 untuk mengubah", w: 360, editable: "cell", def: true },
-  { k: "ahsp", t: "Kode AHSP", tip: "Kode analisa harga; satu kode boleh dipakai di banyak pekerjaan", w: 88, editable: "cell", def: true },
+  { k: "name", t: "Uraian Pekerjaan", tip: "Uraian pekerjaan — Enter / F2 untuk mengubah", w: 320, editable: "cell", def: true },
+  { k: "ahsp", t: "Kode AHSP", tip: "Kode analisa harga; satu kode boleh dipakai di banyak pekerjaan", w: 84, editable: "cell", def: true },
   { k: "unit", t: "Sat", tip: "Satuan", w: 48, editable: "cell", def: true },
-  { k: "vol", t: "Volume", tip: "Volume: input langsung, rumus (=…), atau dari Rincian Volume", w: 108, num: true, editable: "cell", def: true },
-  { k: "price", t: "Harga Satuan (Rp)", tip: "Harga satuan: dari AHSP atau harga langsung", w: 150, num: true, editable: "cell", def: true },
-  { k: "total", t: "Jumlah Harga (Rp)", tip: "Volume × harga satuan", w: 152, num: true, editable: "none", def: true },
-  { k: "bobot", t: "Bobot", tip: "% terhadap total pekerjaan", w: 64, num: true, editable: "none", def: true },
+  { k: "vol", t: "Volume", tip: "Volume: input langsung, rumus (=…), atau dari Rincian Volume", w: 104, num: true, editable: "cell", def: true },
+  { k: "price", t: "Harga Satuan (Rp)", tip: "Harga satuan: dari AHSP atau harga langsung", w: 138, num: true, editable: "cell", def: true },
+  { k: "total", t: "Jumlah Harga (Rp)", tip: "Volume × harga satuan", w: 146, num: true, editable: "none", def: true },
+  { k: "bobot", t: "Bobot", tip: "% terhadap total pekerjaan", w: 62, num: true, editable: "none", def: true },
   { k: "vsource", t: "Sumber Volume", tip: "Input langsung / Rincian / Model BIM", w: 96, editable: "none" },
   { k: "psource", t: "Sumber Harga", tip: "AHSP / Harga langsung", w: 84, editable: "none" },
   { k: "status", t: "Validasi", tip: "Status pemeriksaan data", w: 54, editable: "none" },
-  { k: "tax", t: "Status Pajak", tip: "PPN, atau NONPPN bila uraian memuat token NONPPN", w: 66, editable: "none" },
+  { k: "tax", t: "Status Pajak", tip: "PPN, atau NONPPN bila Item.source memuat token persis [NONPPN]", w: 66, editable: "none" },
   { k: "loc", t: "Lokasi", tip: "Lokasi pekerjaan (opsional)", w: 96, editable: "cell" },
   { k: "level", t: "Level", tip: "Tingkat hierarki (bab = 0)", w: 46, num: true, editable: "none" },
   { k: "note", t: "Catatan", tip: "Cuplikan catatan pekerjaan", w: 150, editable: "none" },
@@ -56,8 +56,12 @@ export const ALL_COLS: ColDef[] = [
 export const COL_MAP = new Map(ALL_COLS.map((c) => [c.k, c]));
 export const EDITABLE_COLS = new Set(ALL_COLS.filter((c) => c.editable === "cell").map((c) => c.k));
 
+/** Nilai kanonis per baris dari respons versioned (L95): bila vmap diberikan, salin/tempel grid memakai angka kanonis yang sama dengan tampilan, bukan legacy. */
+export interface CellVerValue { qty: number; hsp: number; amount: number }
+
 /** Nilai mentah sel untuk salin/formula — nilai presisi, bukan tampilan. */
-export function cellRaw(r: Row, col: string, p: Project): string {
+export function cellRaw(r: Row, col: string, p: Project, vmap?: Map<string, CellVerValue>): string {
+  const ver = vmap?.get(r.id);
   switch (col) {
     case "no":
       return r.no;
@@ -72,17 +76,21 @@ export function cellRaw(r: Row, col: string, p: Project): string {
     case "unit":
       return r.unit;
     case "vol": {
+      if (r.type === "group") return "";
+      if (ver) return String(ver.qty).replace(".", ",");
       const it = r.item;
       if (it.vol?.length) return String(r.volume).replace(".", ",");
       return it.qtyExpr ?? String(it.qty ?? 0).replace(".", ",");
     }
     case "price": {
+      if (r.type === "group") return "";
+      if (ver) return String(Math.round(ver.hsp * 100) / 100).replace(".", ",");
       const it = r.item;
-      if (r.ahsp) return String(it.ahsp);
-      return it.priceExpr ?? String(it.price ?? 0).replace(".", ",");
+      if (r.ahsp) return String(Math.round(r.price * 100) / 100).replace(".", ",");
+      return it.priceExpr ?? (it.price === undefined ? "" : String(it.price).replace(".", ","));
     }
     case "total":
-      return String(r.total).replace(".", ",");
+      return String(ver ? ver.amount : r.total).replace(".", ",");
     case "bobot":
       return "";
     case "vsource":
@@ -90,7 +98,7 @@ export function cellRaw(r: Row, col: string, p: Project): string {
     case "psource":
       return r.ahsp ? "AHSP" : r.price ? "Harga langsung" : "";
     case "tax":
-      return isNonTaxable(r.item.name) ? "NONPPN" : "PPN";
+      return exportTaxMarker(r.item);
     case "loc":
       return r.item.loc ?? "";
     case "level":
@@ -104,26 +112,27 @@ export function cellRaw(r: Row, col: string, p: Project): string {
   }
 }
 
-/** Nilai yang ditampilkan pengguna (read-only view). */
-export function cellDisplay(r: Row, col: string, p: Project, total: number): string {
+/** Nilai yang ditampilkan pengguna (read-only view). Dengan vmap (L95), angka dari baris kanonis. */
+export function cellDisplay(r: Row, col: string, p: Project, total: number, vmap?: Map<string, CellVerValue>): string {
+  const ver = vmap?.get(r.id);
   switch (col) {
     case "vol":
-      return fmt(r.volume, 2);
+      return fmt(ver ? ver.qty : r.volume, 2);
     case "price":
-      return fmt(r.price, 2);
+      return fmt(ver ? ver.hsp : r.price, 2);
     case "total":
-      return fmt(r.total, 2);
+      return fmt(ver ? ver.amount : r.total, 2);
     case "bobot":
-      return total > 0 ? fmt((r.total / total) * 100, 2) : "";
+      return total > 0 ? fmt(((ver ? ver.amount : r.total) / total) * 100, 2) : "";
     default:
-      return cellRaw(r, col, p);
+      return cellRaw(r, col, p, vmap);
   }
 }
 
 export const cellPrecision = (r: Row, col: string) => (col === "vol" ? r.volume : col === "price" ? r.price : col === "total" ? r.total : null);
 
 /** TSV dari seleksi (bounding box yang mencakup semua kotak terpilih). */
-export function selToTSV(rows: Row[], visIndex: Map<string, number>, sel: GridSel, p: Project, cols: string[]): string {
+export function selToTSV(rows: Row[], visIndex: Map<string, number>, sel: GridSel, p: Project, cols: string[], vmap?: Map<string, CellVerValue>): string {
   let minR = Infinity;
   let maxR = -1;
   const colSet = new Set<string>();
@@ -145,7 +154,7 @@ export function selToTSV(rows: Row[], visIndex: Map<string, number>, sel: GridSe
   for (let i = minR; i <= maxR; i++) {
     const r = rows[i];
     if (!r) continue;
-    lines.push(cs.map((c) => cellRaw(r, c, p)).join("\t"));
+    lines.push(cs.map((c) => cellRaw(r, c, p, vmap)).join("\t"));
   }
   return lines.join("\n");
 }
@@ -184,6 +193,52 @@ export interface PasteAnalysis {
   nEmpty: number;
   /** kolom tempelan melebar ke kkolom yang tidak dikenal — hanya dipakai untuk informasi */
   notes: string[];
+}
+
+/** Parse angka harga tempelan Excel: mendukung awalan opsional "Rp" / "Rp.". */
+export function parsePastePrice(raw: string) {
+  const cleaned = raw.trim().replace(/^rp\.?\s*/i, "");
+  return parseNumeric(cleaned);
+}
+
+/** Evaluasi ulang status dan daftar alasan satu baris pratinjau tempel (dipakai saat impor & saat pengguna menyunting baris). */
+export function recheckPasteRow(r: PasteRow): PasteRow {
+  const out: PasteRow = { ...r, ahsp: r.ahsp.toUpperCase().replace(/\s+/g, ""), reason: [] };
+  if (out.status === "empty" && !out.name.trim() && !out.unit.trim() && !out.volRaw.trim() && !out.priceRaw.trim() && !out.ahsp) {
+    out.reason = r.reason.filter((m) => /header/i.test(m));
+    return out;
+  }
+  out.vol = null;
+  out.volErr = undefined;
+  out.price = null;
+  out.priceErr = undefined;
+  out.ahspUnknown = false;
+  if (!out.name.trim() && (out.volRaw.trim() || out.priceRaw.trim())) {
+    out.reason.push("Uraian kosong padahal nilai terisi");
+  }
+  if (out.volRaw.trim()) {
+    const v = parseNumeric(out.volRaw);
+    if (v.ok) out.vol = v.value;
+    else {
+      out.volErr = v.error ? v.message : "tidak valid";
+      out.reason.push(`Volume "${out.volRaw}" tidak valid`);
+    }
+  }
+  if (out.priceRaw.trim()) {
+    const v = parsePastePrice(out.priceRaw);
+    if (v.ok) out.price = v.value;
+    else {
+      out.priceErr = v.error ? v.message : "tidak valid";
+      out.reason.push(`Harga "${out.priceRaw}" tidak valid`);
+    }
+  }
+  if (out.ahsp && !AHSP_MAP.has(out.ahsp)) {
+    out.ahspUnknown = true;
+    out.reason.push(`Kode AHSP "${out.ahsp}" tidak ada di database (tetap diterapkan bila diminta)`);
+  }
+  const hasHard = !!out.volErr || !!out.priceErr || (!out.name.trim() && (out.vol !== null || out.price !== null));
+  out.status = hasHard ? "error" : out.reason.length ? "warn" : "ok";
+  return out;
 }
 
 // catatan: kolom 4 (kalau ada) dianggap kode AHSP
@@ -225,46 +280,20 @@ export function analyzePaste(text: string): PasteAnalysis {
     base.unit = c1;
     base.volRaw = c2;
     base.priceRaw = c3;
-    base.ahsp = c4.toUpperCase().replace(/\s+/g, "");
-    if (!base.name && (base.volRaw || base.priceRaw)) {
-      base.reason.push("Uraian kosong padahal nilai terisi");
-    }
-    if (base.volRaw) {
-      const v = parseNumeric(base.volRaw);
-      if (v.ok) base.vol = v.value;
-      else {
-        base.volErr = v.error ? v.message : "tidak valid";
-        base.reason.push(`Volume "${base.volRaw}" tidak valid`);
-      }
-    }
-    if (base.priceRaw) {
-      const v = parseNumeric(base.priceRaw);
-      if (v.ok) base.price = v.value;
-      else {
-        base.priceErr = v.error ? v.message : "tidak valid";
-        base.reason.push(`Harga "${base.priceRaw}" tidak valid`);
-      }
-    }
-    if (base.ahsp && !AHSP_MAP.has(base.ahsp)) {
-      base.ahspUnknown = true;
-      base.reason.push(`Kode AHSP "${base.ahsp}" tidak ada di database (tetap diterapkan bila diminta)`);
-    }
-    const hasHard = !!base.volErr || !!base.priceErr || (!base.name && base.vol !== null) || (!base.name && base.price !== null);
-    if (hasHard) {
-      base.status = "error";
+    base.ahsp = c4;
+    const checked = recheckPasteRow(base);
+    if (checked.status === "error") {
       // skip SENGAJA false: baris bermasalah tidak boleh diam-diam dilewati.
       // Pengguna wajib memperbaikinya atau mencentang "Lewati" secara eksplisit
       // (per baris atau lewat "Lewati semua baris bermasalah") sebelum tombol Terapkan aktif.
-      base.skip = false;
+      checked.skip = false;
       nError++;
-    } else if (base.reason.length) {
-      base.status = "warn";
+    } else if (checked.status === "warn") {
       nWarn++;
     } else {
-      base.status = "ok";
       nOk++;
     }
-    rows.push(base);
+    rows.push(checked);
   });
   return { id, rows, nError, nWarn, nOk, nEmpty, notes };
 }

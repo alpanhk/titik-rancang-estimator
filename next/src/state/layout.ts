@@ -17,6 +17,8 @@ export interface LayoutState {
   custom: CustomWs[];
   ribbonTab: string;
   ribbonCollapsed: boolean;
+  /** false = ribbon klasik multi-baris (bawaan utama); true = ribbon satu baris ringkas (opsional) */
+  ribbonCompact: boolean;
   locked: boolean;
   focus: string | null;
   flyout: string | null;
@@ -32,7 +34,7 @@ const buildWs = (id: string, custom: CustomWs[]): Layout => {
 };
 
 export const layoutStore = createStore<LayoutState>(
-  { ws: "estimasi", live: {}, custom: [], ribbonTab: "beranda", ribbonCollapsed: false, locked: false, focus: "doc.rab", flyout: null, hint: true, hist: [] },
+  { ws: "estimasi", live: {}, custom: [], ribbonTab: "beranda", ribbonCollapsed: false, ribbonCompact: false, locked: false, focus: "doc.rab", flyout: null, hint: true, hist: [] },
   "tr.layout.v1",
   (s) => {
     const { hist: _h, ...rest } = s;
@@ -157,8 +159,23 @@ export function openPanel(id: string) {
   }, !exists);
   layoutStore.set({ focus: id });
 }
+function ensureFocus() {
+  const s = layoutStore.get();
+  const l = getLayout();
+  if (s.focus && M.groupOf(l, s.focus)) return;
+  const groups = M.allGroups(l);
+  const next = groups[0]?.active ?? null;
+  if (next !== s.focus) layoutStore.set({ focus: next });
+}
 export function closePanel(id: string) {
+  const s = layoutStore.get();
+  const prevG = M.groupOf(getLayout(), id);
   apply((n) => M.closePanels(n, [id]));
+  if (s.focus === id) {
+    const still = prevG ? M.findGroup(getLayout(), prevG.id) : null;
+    if (still?.active) layoutStore.set({ focus: still.active });
+    else ensureFocus();
+  }
 }
 export function togglePanel(id: string) {
   if (M.isOpen(getLayout(), id)) closePanel(id);
@@ -169,15 +186,18 @@ export function closeGroup(gid: string) {
     const g = M.findGroup(n, gid);
     return g ? M.closePanels(n, [...g.tabs]) : n;
   });
+  ensureFocus();
 }
 export function closeOthers(panel: string) {
   apply((n) => {
     const g = M.groupOf(n, panel);
     return g ? M.closePanels(n, g.tabs.filter((t) => t !== panel)) : n;
   });
+  ensureFocus();
 }
 export function closeBimPanels() {
   apply((n) => M.closePanels(n, PANELS.filter((p) => p.bim).map((p) => p.id)));
+  ensureFocus();
 }
 export function activate(gid: string, panel: string) {
   const g = M.findGroup(getLayout(), gid);
@@ -187,6 +207,43 @@ export function activate(gid: string, panel: string) {
       if (gg) gg.active = panel;
     }, false);
   setFocus(panel);
+}
+
+/** True bila panel sedang terlihat aktif (bukan tertutup dan bukan tersembunyi di belakang tab lain). */
+export function isPanelVisible(l: Layout | null | undefined, panelId: string): boolean {
+  if (!l) return false;
+  if (l.max) {
+    const mg = M.findGroup(l, l.max);
+    return !!mg && mg.active === panelId;
+  }
+  const dg = M.dockedGroups(l.root).some((g) => g.active === panelId);
+  if (dg) return true;
+  if (l.floats.some((f) => f.group.active === panelId)) return true;
+  return layoutStore.get().flyout === panelId;
+}
+
+/**
+ * Mengaktifkan tab panel detail yang SUDAH terbuka di layout tanpa membuka panel baru,
+ * tanpa mencuri fokus keyboard, dan tanpa menimpa panel aktif yang sedang dikunci konteksnya.
+ */
+export function revealOpenTab(panelId: string, isTabLocked?: (id: string) => boolean) {
+  const l = getLayout();
+  if (!l || l.max) return;
+  const g = M.dockedGroups(l.root).find((grp) => grp.tabs.includes(panelId));
+  if (!g || g.active === panelId) return;
+  if (isTabLocked && isTabLocked(g.active)) return;
+  apply((n) => {
+    const gg = M.findGroup(n, g.id);
+    if (gg && gg.tabs.includes(panelId)) gg.active = panelId;
+  }, false);
+}
+
+/** Menyembunyikan panel Timeline 4D bila proyek belum memiliki jadwal (tetap dapat dibuka manual). */
+export function hideTimelineIfOpen() {
+  const l = getLayout();
+  if (!l || !M.isOpen(l, "tool.tl")) return;
+  apply((n) => M.closePanels(n, ["tool.tl"]), false);
+  ensureFocus();
 }
 export function movePanel(panel: string, target: Target) {
   apply((n) => M.movePanels(n, [panel], target, ratioFor(n, [panel], target), panel));
@@ -266,11 +323,11 @@ export function toggleMaxPanel(panel: string | null) {
   const t = g ?? M.dockedGroups(l.root)[0];
   if (t) toggleMax(t.id);
 }
-export function setSizes(splitId: string, sizes: number[]) {
+export function setSizes(splitId: string, sizes: number[], history = true) {
   apply((n) => {
     const s = M.findSplit(n.root, splitId);
     if (s && s.sizes.length === sizes.length) s.sizes = sizes;
-  }, false);
+  }, history);
 }
 export function setFloatRect(fid: string, rect: Rect) {
   apply((n) => {
@@ -304,10 +361,18 @@ export function rescueFloats() {
 }
 
 // ---------- Workspace Manager ----------
-export function switchWorkspace(id: string) {
+export function switchWorkspace(id: string, opts?: { hasSchedule?: boolean }) {
   const s = layoutStore.get();
-  if (id === s.ws) return;
-  const live = s.live[id] ? s.live : { ...s.live, [id]: buildWs(id, s.custom) };
+  if (id === s.ws) {
+    if (opts?.hasSchedule === false && id === "plan") hideTimelineIfOpen();
+    return;
+  }
+  let target = s.live[id] ? M.clone(s.live[id]) : buildWs(id, s.custom);
+  // Proyek tanpa jadwal tidak langsung menampilkan Timeline 4D saat membuka workspace Planning.
+  if (opts?.hasSchedule === false && id === "plan" && M.isOpen(target, "tool.tl")) {
+    target = M.closePanels(target, ["tool.tl"]);
+  }
+  const live = { ...s.live, [id]: target };
   layoutStore.set({ ws: id, live, flyout: null, hist: [] });
 }
 export function saveWorkspaceAs(name: string): string {
@@ -346,4 +411,29 @@ export function restorePrevLayout(): boolean {
   if (!prev) return false;
   layoutStore.set({ live: { ...s.live, [s.ws]: prev }, hist: s.hist.slice(0, -1), flyout: null });
   return true;
+}
+
+/** Berpindah fokus antar kelompok panel (docked & floating) lewat keyboard (F6 / Shift+F6). */
+export function focusAdjacentGroup(dir: 1 | -1): string | null {
+  const s = layoutStore.get();
+  const groups = M.allGroups(s.live[s.ws]);
+  if (!groups.length) return null;
+  const curIdx = s.focus ? groups.findIndex((g) => g.tabs.includes(s.focus!)) : -1;
+  const next = groups[(curIdx + dir + groups.length) % groups.length];
+  const f = M.floatOf(s.live[s.ws], next.id);
+  if (f) raiseFloat(f.id);
+  setFocus(next.active);
+  return next.active;
+}
+
+/** Berpindah tab di dalam kelompok panel aktif lewat keyboard (Ctrl+PageDown / Ctrl+PageUp). */
+export function cycleGroupTab(dir: 1 | -1): string | null {
+  const s = layoutStore.get();
+  const l = s.live[s.ws];
+  const g = s.focus ? M.groupOf(l, s.focus) : M.dockedGroups(l.root)[0];
+  if (!g || g.tabs.length < 2) return null;
+  const i = g.tabs.indexOf(g.active);
+  const next = g.tabs[(i + dir + g.tabs.length) % g.tabs.length];
+  activate(g.id, next);
+  return next;
 }

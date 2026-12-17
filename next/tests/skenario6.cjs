@@ -85,7 +85,13 @@ const ok=(k,c,m)=>(R[k]=R[k]||[]).push({ok:!!c,msg:m}), sleep=ms=>new Promise(r=
   await page.fill('[data-field="name"]',"Alur Kosong P6"); await page.click('[data-act="dlg-ok"]'); await sleep(300);
   await page.locator(".rab-scroll").click({position:{x:8,y:8}});
   await page.evaluate(()=>{const dt=new DataTransfer();dt.setData("text/plain","Galian\tm³\t10\t100000\nBeton\tm³\t5\t1000000");document.querySelector(".rab-scroll").dispatchEvent(new ClipboardEvent("paste",{clipboardData:dt,bubbles:true,cancelable:true}));});
-  await sleep(300); ok("P6",(await page.locator(".rab-foot").innerText()).includes("2 pekerjaan"),"proyek kosong menerima paste Excel");
+  await page.waitForSelector(".paste-body");
+  ok("P6",(await page.locator(".rab-foot").innerText()).includes("0 pekerjaan"),"proyek kosong menunggu konfirmasi pratinjau sebelum menempel");
+  ok("P6",(await page.locator("[data-paste-total]").innerText()).includes("6.000.000"),"pratinjau tempel menampilkan total 6.000.000");
+  await page.locator('[data-act="paste-apply"]').click();
+  await sleep(300);
+  const footP6=await page.locator(".rab-foot").innerText();
+  ok("P6",footP6.includes("2 pekerjaan")&&footP6.includes("6.000.000"),"proyek kosong menerima paste Excel setelah konfirmasi pratinjau");
  });
 
  await run("P25K",async()=>{

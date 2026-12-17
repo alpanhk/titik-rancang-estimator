@@ -1,5 +1,6 @@
 "use client";
 // PROJECT STATE — satu sumber data proyek. Terpisah total dari Layout State dan Document State.
+import { baseName, isDesktop, pickProjectFile, readProjectFile, writeProjectFileAtomic } from "@/adapters/desktop";
 import { createStore, uid, useStore } from "@/core/store";
 import { buildSample, defaultInfo, emptyProject, SAMPLE_ID } from "@/data/sample";
 import { compute, withProgressAt, type Computed } from "@/domain/compute";
@@ -15,9 +16,35 @@ export interface ProjState {
   activeId: string | null;
   dirty: Record<string, number>;
   savedAt: Record<string, number>;
+  /** Path berkas .trnext.json terakhir per proyek pada mode desktop Tauri (di luar skema bisnis Project). */
+  filePaths?: Record<string, string>;
   log: LogEntry[];
   undo: Snap[];
   redo: Snap[];
+}
+
+export interface DesktopSaveEntry {
+  status: "idle" | "saving" | "ok" | "cancelled" | "failed";
+  path?: string;
+  at?: number;
+  rev?: number;
+  sha256?: string;
+  error?: string;
+}
+
+/** Status simpan berkas disk (hanya transien di memori sesi; tidak ditulis ke localStorage). */
+export const desktopSaveStore = createStore<{ byId: Record<string, DesktopSaveEntry> }>({ byId: {} });
+export const useDesktopSave = (id: string | null) =>
+  useStore(desktopSaveStore, (s) => (id ? s.byId[id] : undefined));
+
+function setDesktopSave(id: string, entry: DesktopSaveEntry) {
+  const cur = desktopSaveStore.get().byId;
+  desktopSaveStore.set({ byId: { ...cur, [id]: entry } });
+}
+
+/** True bila proyek memiliki minimal satu entri jadwal aktivitas. */
+export function hasSchedule(p: Project | null | undefined): boolean {
+  return !!p && Object.keys(p.sched ?? {}).length > 0;
 }
 
 function init(): ProjState {
@@ -64,6 +91,10 @@ export function mutate(label: string, fn: (p: Project) => Project, itemId?: stri
     dirty: { ...s.dirty, [p.id]: (s.dirty[p.id] ?? 0) + 1 },
     log: [{ t: Date.now(), pid: p.id, label, itemId }, ...s.log].slice(0, 300),
   });
+  const ds = desktopSaveStore.get().byId[p.id];
+  if (ds && (ds.status === "cancelled" || ds.status === "failed")) {
+    setDesktopSave(p.id, { ...ds, status: "idle", error: undefined });
+  }
 }
 
 function timeTravel(dir: "undo" | "redo") {
@@ -407,19 +438,37 @@ export interface ImportResult {
   message: string;
   projectId?: string;
   warnings?: string[];
+  cancelled?: boolean;
+  path?: string;
 }
+
+export function defaultProjectFileName(p: Project): string {
+  return `${p.info.name.replace(/[^\w\- ]+/g, "").trim() || "Proyek"}.trnext.json`;
+}
+
+export function serializeProjectPayload(p: Project): string {
+  const payload = {
+    app: "Titik Rancang Estimator NEXT",
+    schema: SCHEMA,
+    exportedAt: new Date().toISOString(),
+    generator: "Next Putaran 6",
+    note: "Format simulasi — bukan berkas .tre3 produksi",
+    project: { ...p, info: { ...p.info, schema: SCHEMA } },
+  };
+  return JSON.stringify(payload, null, 1);
+}
+
 export function exportProjectFile(): boolean {
   const p = getProject();
   if (!p) return false;
   let url = "";
   try {
-    const payload = { app: "Titik Rancang Estimator NEXT", schema: SCHEMA, exportedAt: new Date().toISOString(), generator: "Next Putaran 6", note: "Format simulasi — bukan berkas .tre3 produksi", project: { ...p, info: { ...p.info, schema: SCHEMA } } };
-    const blob = new Blob([JSON.stringify(payload, null, 1)], { type: "application/json" });
+    const blob = new Blob([serializeProjectPayload(p)], { type: "application/json" });
     if (blob.size === 0) return false;
     url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${p.info.name.replace(/[^\w\- ]+/g, "").trim() || "Proyek"}.trnext.json`;
+    a.download = defaultProjectFileName(p);
     document.body.appendChild(a);
     try {
       a.click();
@@ -439,6 +488,92 @@ export function exportProjectFile(): boolean {
       }
     }
     return false;
+  }
+}
+
+export interface DesktopSaveResult {
+  status: "ok" | "cancelled" | "failed" | "busy" | "unavailable";
+  message: string;
+  path?: string;
+  sha256?: string;
+  rev?: number;
+}
+
+let inFlightSave = false;
+
+/**
+ * Menyimpan proyek aktif secara atomik ke berkas `.trnext.json` di disk (khusus shell Tauri).
+ * Menjaga A17/A18/A19:
+ * - satu penulisan dalam satu waktu (cegah balapan klik ganda / Enter+Ctrl+S),
+ * - batal dialog dikembalikan sebagai "cancelled" (bukan gagal), tidak ada berkas ditulis,
+ * - penanda dirty hanya di-nol-kan setelah hash baca-balik terverifikasi cocok,
+ * - bila ada mutasi baru saat penulisan sedang berlangsung, selisih dirty tetap dipertahankan.
+ */
+export async function saveProjectDesktop(opts?: { saveAs?: boolean; explicitPath?: string }): Promise<DesktopSaveResult> {
+  if (!isDesktop()) return { status: "unavailable", message: "Mode desktop tidak aktif" };
+  if (inFlightSave) return { status: "busy", message: "Penyimpanan sebelumnya masih berjalan — tunggu selesai" };
+  const s0 = projectStore.get();
+  const p0 = getProject();
+  if (!s0.activeId || !p0) return { status: "failed", message: "Tidak ada proyek aktif" };
+  const id = s0.activeId;
+  const existingPath = s0.filePaths?.[id];
+  const prevEntry = desktopSaveStore.get().byId[id];
+
+  inFlightSave = true;
+  try {
+    let targetPath = opts?.explicitPath;
+    if (!targetPath) {
+      if (opts?.saveAs || !existingPath) {
+        const picked = await pickProjectFile("save", defaultProjectFileName(p0));
+        if (picked.status === "cancelled") {
+          setDesktopSave(id, { ...prevEntry, status: "cancelled", path: existingPath ?? prevEntry?.path, error: undefined });
+          return { status: "cancelled", message: "Penyimpanan dibatalkan — tidak ada berkas yang diubah" };
+        }
+        if (picked.status !== "ok") {
+          setDesktopSave(id, { ...prevEntry, status: "failed", path: existingPath ?? prevEntry?.path, error: picked.message });
+          return { status: "failed", message: picked.message };
+        }
+        targetPath = picked.path;
+      } else {
+        targetPath = existingPath;
+      }
+    }
+
+    // Ambil snapshot terbaru tepat sebelum serialisasi.
+    const snap = projectStore.get();
+    const proj = snap.projects[id];
+    if (!proj) return { status: "failed", message: "Proyek tidak lagi ditemukan" };
+    const snapDirty = snap.dirty[id] ?? 0;
+    const content = serializeProjectPayload(proj);
+    setDesktopSave(id, { ...prevEntry, status: "saving", path: targetPath, error: undefined });
+
+    const res = await writeProjectFileAtomic(targetPath, content);
+    if (res.status !== "ok") {
+      setDesktopSave(id, { ...prevEntry, status: "failed", path: targetPath, error: res.message });
+      return { status: "failed", message: res.message, path: targetPath };
+    }
+
+    // Verifikasi berhasil — perbarui filePaths, savedAt, dan dirty (hanya buang delta yang sudah tertulis).
+    const cur = projectStore.get();
+    const curDirty = cur.dirty[id] ?? 0;
+    const remainingDirty = Math.max(0, curDirty - snapDirty);
+    const rev = (prevEntry?.rev ?? 0) + 1;
+    projectStore.set({
+      filePaths: { ...(cur.filePaths ?? {}), [id]: res.path },
+      savedAt: { ...cur.savedAt, [id]: res.savedAtMs },
+      dirty: { ...cur.dirty, [id]: remainingDirty },
+    });
+    projectStore.flush();
+    setDesktopSave(id, { status: "ok", path: res.path, at: res.savedAtMs, rev, sha256: res.sha256, error: undefined });
+    return {
+      status: "ok",
+      message: `Tersimpan & terverifikasi ke ${baseName(res.path)} (revisi #${rev})`,
+      path: res.path,
+      sha256: res.sha256,
+      rev,
+    };
+  } finally {
+    inFlightSave = false;
   }
 }
 
@@ -490,6 +625,8 @@ export function validateImported(raw: unknown): { project: Project; warnings: st
       if (typeof it.code === "string") out.code = it.code;
       if (typeof it.loc === "string") out.loc = it.loc;
       if (typeof it.cat === "string") out.cat = it.cat;
+      // Sumber kanonis (K2 L91): token [NONPPN] pada source wajib bertahan pulih/impor.
+      if (typeof it.source === "string") out.source = it.source;
       if (Array.isArray(it.vol)) {
         out.vol = it.vol.flatMap((vr): VolRow[] => {
           if (typeof vr !== "object" || vr === null) return [];
@@ -528,11 +665,45 @@ export function validateImported(raw: unknown): { project: Project; warnings: st
   info.sumberHarga = str(infoIn.sumberHarga) || info.sumberHarga;
   info.acuan = str(infoIn.acuan) || info.acuan;
   info.priceBookId = str(infoIn.priceBookId) || undefined;
+  if (typeof infoIn.rounding === "number" && isFinite(infoIn.rounding) && infoIn.rounding >= 0) info.rounding = infoIn.rounding;
+  if (typeof infoIn.roundDown === "boolean") info.roundDown = infoIn.roundDown;
+  // Pin snapshot proyek (L41/L95) wajib bertahan pulih/impor — tanpa ini isolasi master lepas diam-diam.
+  let snapshotProyek: Project["snapshotProyek"];
+  const sp = proj.snapshotProyek as Record<string, unknown> | undefined;
+  if (sp && typeof sp === "object" && Array.isArray(sp.hargaEfektif)) {
+    const numOr = (v: unknown, dflt: number) => (typeof v === "number" && isFinite(v) ? v : dflt);
+    const entries = (sp.hargaEfektif as unknown[]).slice(0, 100000).flatMap((rawE): Project["snapshotProyek"] extends { hargaEfektif: (infer E)[] } ? E[] : never[] => {
+      if (!rawE || typeof rawE !== "object") return [];
+      const e = rawE as Record<string, unknown>;
+      const resourceId = str(e.resourceId);
+      if (!resourceId || typeof e.hargaEfektif !== "number" || !isFinite(e.hargaEfektif)) return [];
+      return [{
+        resourceId,
+        datasetId: str(e.datasetId) || str(sp.datasetId),
+        versiDataset: str(e.versiDataset) || str(sp.versiDatasetDipin),
+        satuan: str(e.satuan),
+        hargaDasarSaatPin: numOr(e.hargaDasarSaatPin, 0),
+        faktorSaatPin: numOr(e.faktorSaatPin, 1),
+        hargaEfektif: e.hargaEfektif as number,
+        statusVerifikasiSaatPin: str(e.statusVerifikasiSaatPin) || "belum-diverifikasi",
+      }] as never[];
+    });
+    const faktorSaatPin = numOr(sp.faktorSaatPin, 0);
+    if (entries.length && str(sp.datasetId) && str(sp.versiDatasetDipin) && str(sp.priceBookId) && faktorSaatPin > 0 && str(sp.hashSnapshot)) {
+      snapshotProyek = {
+        datasetId: str(sp.datasetId), versiDatasetDipin: str(sp.versiDatasetDipin), priceBookId: str(sp.priceBookId),
+        faktorSaatPin, schemaVersion: str(sp.schemaVersion) || "1.0.0", hargaEfektif: entries,
+        dikunciPada: str(sp.dikunciPada), hashSnapshot: str(sp.hashSnapshot),
+      };
+    } else {
+      warnings.push("snapshotProyek tidak sah/tidak lengkap — pin harga diabaikan (proyek mengikuti master hidup)");
+    }
+  }
   const pid = `P-${uid("").toUpperCase()}`;
   const notes = (proj.notes && typeof proj.notes === "object" ? (proj.notes as Record<string, string>) : {}) ?? {};
   const arr=(x:unknown)=>Array.isArray(x)?x.slice(0,100000):undefined;
   return { project: { ...emptyProject(pid, info.name, info.lokasi, false), info, items, notes, sched: (proj.sched as Project["sched"]) ?? {}, prog: (proj.prog as Project["prog"]) ?? {}, act: (proj.act as Project["act"]) ?? {}, hasModel: proj.hasModel === true, sample: false,
-    priceOv:(proj.priceOv as Project["priceOv"])??undefined, customResources:arr(proj.customResources) as Project["customResources"], customAhsp:arr(proj.customAhsp) as Project["customAhsp"], bbs:arr(proj.bbs) as Project["bbs"],
+    priceOv:(proj.priceOv as Project["priceOv"])??undefined, snapshotProyek, customResources:arr(proj.customResources) as Project["customResources"], customAhsp:arr(proj.customAhsp) as Project["customAhsp"], bbs:arr(proj.bbs) as Project["bbs"],
     bim:(proj.bim as Project["bim"])??undefined, schedule:(proj.schedule as Project["schedule"])??undefined, commercial:(proj.commercial as Project["commercial"])??undefined }, warnings };
 }
 
@@ -543,9 +714,17 @@ export function validateImported(raw: unknown): { project: Project; warnings: st
  * bila tidak, perubahan di-rollback dan tidak ada yang berubah.
  */
 export async function importProjectFile(file: File): Promise<ImportResult> {
+  return importProjectText(await file.text());
+}
+
+/**
+ * Memvalidasi dan mengimpor teks JSON proyek sebagai PROYEK BARU (tidak menimpa proyek lain).
+ * Dipakai bersama oleh jalur browser (File input) dan jalur desktop (IPC next_project_read).
+ */
+export async function importProjectText(rawText: string, opts?: { sourcePath?: string; sha256?: string }): Promise<ImportResult> {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(await file.text());
+    parsed = JSON.parse(rawText);
   } catch {
     return { ok: false, message: "Berkas bukan JSON yang valid — tidak ada yang diimpor" };
   }
@@ -578,21 +757,45 @@ export async function importProjectFile(file: File): Promise<ImportResult> {
   }
   const s = projectStore.get();
   const np = v.project;
-  projectStore.set({ projects: { ...s.projects, [np.id]: np }, order: [np.id, ...s.order], activeId: np.id, undo: [], redo: [], savedAt: { ...s.savedAt, [np.id]: Date.now() }, log: s.log });
+  const filePaths = opts?.sourcePath ? { ...(s.filePaths ?? {}), [np.id]: opts.sourcePath } : s.filePaths;
+  projectStore.set({ projects: { ...s.projects, [np.id]: np }, order: [np.id, ...s.order], activeId: np.id, undo: [], redo: [], savedAt: { ...s.savedAt, [np.id]: Date.now() }, filePaths, log: s.log });
   if (!flushProjectVerified()) {
     const err = projectStore.persistState().error;
-    projectStore.set({ projects: s.projects, order: s.order, activeId: s.activeId, savedAt: s.savedAt, dirty: s.dirty, log: s.log, undo: [], redo: [] });
+    projectStore.set({ projects: s.projects, order: s.order, activeId: s.activeId, savedAt: s.savedAt, dirty: s.dirty, filePaths: s.filePaths, log: s.log, undo: [], redo: [] });
     projectStore.flush();
     return { ok: false, message: `Impor dibatalkan: proyek tidak dapat disimpan terverifikasi${err ? ` (${err})` : ""} — tidak ada yang berubah`, warnings: v.warnings };
   }
+  if (opts?.sourcePath) {
+    setDesktopSave(np.id, { status: "ok", path: opts.sourcePath, at: Date.now(), rev: 1, sha256: opts.sha256 });
+  }
   return {
     ok: true,
-    message: `"${np.info.name}" diimpor sebagai proyek baru (${np.items.length} baris). ${
-      backupOk ? "Backup proyek lain tersimpan dan terverifikasi sebelum impor." : `PERINGATAN: backup otomatis gagal (${backupErr}) — tidak ada cadangan baru sebelum impor.`
-    }`,
+    message: opts?.sourcePath
+      ? `"${np.info.name}" dibuka dari ${baseName(opts.sourcePath)} (${np.items.length} baris).`
+      : `"${np.info.name}" diimpor sebagai proyek baru (${np.items.length} baris). ${
+          backupOk ? "Backup proyek lain tersimpan dan terverifikasi sebelum impor." : `PERINGATAN: backup otomatis gagal (${backupErr}) — tidak ada cadangan baru sebelum impor.`
+        }`,
     projectId: np.id,
+    path: opts?.sourcePath,
     warnings: v.warnings,
   };
+}
+
+/** Membuka berkas proyek `.trnext.json` melalui dialog OS + IPC terverifikasi (khusus shell Tauri). */
+export async function openProjectDesktop(explicitPath?: string): Promise<ImportResult> {
+  if (!isDesktop()) return { ok: false, message: "Mode desktop tidak aktif" };
+  let target = explicitPath;
+  if (!target) {
+    const picked = await pickProjectFile("open");
+    if (picked.status === "cancelled") {
+      return { ok: false, cancelled: true, message: "Pembukaan berkas dibatalkan" };
+    }
+    if (picked.status !== "ok") return { ok: false, message: picked.message };
+    target = picked.path;
+  }
+  const read = await readProjectFile(target);
+  if (read.status !== "ok") return { ok: false, message: read.message, path: target };
+  return importProjectText(read.content, { sourcePath: read.path, sha256: read.sha256 });
 }
 
 export function duplicateProject(id?: string): string | null {
@@ -713,5 +916,7 @@ export function deleteProject(id: string) {
   if (id === SAMPLE_ID) return;
   const projects = { ...s.projects };
   delete projects[id];
-  projectStore.set({ projects, order: s.order.filter((x) => x !== id), activeId: s.activeId === id ? null : s.activeId });
+  const filePaths = s.filePaths ? { ...s.filePaths } : undefined;
+  if (filePaths) delete filePaths[id];
+  projectStore.set({ projects, order: s.order.filter((x) => x !== id), activeId: s.activeId === id ? null : s.activeId, filePaths });
 }

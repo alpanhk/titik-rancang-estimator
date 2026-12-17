@@ -1,33 +1,26 @@
 "use client";
 // Aksi lembar RAB. Semua state berada di store sehingga draf, seleksi, kolom aktif, lipatan bab dan filter
 // bertahan saat panel dipindah/workspace diganti/browser dimuat ulang. Operasi massal = satu transaksi undo.
-import { parseNum } from "@/core/format";
+import { parseNum, rp } from "@/core/format";
 import { parseNumeric } from "@/domain/formula";
 import type { Row } from "@/domain/compute";
 import { ahspByCode, compute } from "@/domain/compute";
 import type { WorkItem, VolRow } from "@/domain/types";
-import { toast } from "@/state/app";
+import { openDialog, toast } from "@/state/app";
 import { openPanel } from "@/state/layout";
 import { addRow, addRowsAfter, deleteRow, deleteRows, getComputed, getProject, indentRow, mutate, moveRow, newItemId, updateItem } from "@/state/project";
 import { getSel, getUi, pkey, selectItem, setUi, useUi } from "@/state/ui";
-import { analyzePaste, cellRaw, EDITABLE_COLS, type GridSel, type PasteRow, type SelBox, type PasteAnalysis } from "./gridIO";
+import { ALL_COLS, analyzePaste, cellRaw, EDITABLE_COLS, type GridSel, type PasteRow, type SelBox, type PasteAnalysis } from "./gridIO";
 
 export interface EditDraft {
   id: string;
   col: string;
   value: string;
+  /** Pesan galat inline saat rumus/angka ditolak pada konfirmasi — draf tetap dipertahankan. */
+  error?: string;
 }
 
-export const RAB_COLS = [
-  { k: "no", t: "No", w: 62, num: false, tip: "Nomor struktur (otomatis)" },
-  { k: "name", t: "Uraian Pekerjaan", w: 360, num: false, tip: "Uraian pekerjaan — Enter / F2 untuk mengubah" },
-  { k: "ahsp", t: "Kode AHSP", w: 88, num: false, tip: "Kode analisa harga; satu kode boleh dipakai di banyak pekerjaan" },
-  { k: "unit", t: "Sat", w: 48, num: false, tip: "Satuan" },
-  { k: "vol", t: "Volume", w: 108, num: true, tip: "Volume: input langsung, rumus (=…) atau rincian" },
-  { k: "price", t: "Harga Satuan (Rp)", w: 150, num: true, tip: "Harga satuan: dari AHSP atau harga langsung" },
-  { k: "total", t: "Jumlah Harga (Rp)", w: 152, num: true, tip: "Volume × harga satuan" },
-  { k: "bobot", t: "Bobot", w: 64, num: true, tip: "% terhadap total RAB" },
-] as const;
+export const RAB_COLS = ALL_COLS.filter((c) => c.def);
 export const RAB_DEFAULT_ORDER = RAB_COLS.map((c) => c.k);
 
 export const getEdit = () => getUi<EditDraft | null>(pkey("edit"), null);
@@ -52,6 +45,10 @@ export function startEdit(id: string, col: string, initial?: string): boolean {
   if (why) {
     toast(why);
     if (col === "vol" && r.item.vol?.length) openPanel("tool.vol");
+    else if (col === "price" && r.ahsp) openPanel("tool.ahsp");
+    else if (col === "note") openPanel("tool.note");
+    else if (col === "status") openPanel("tool.valid");
+    else if (col === "vsource" && r.src === "bim") openPanel("tool.els");
     return false;
   }
   const cur =
@@ -61,8 +58,8 @@ export function startEdit(id: string, col: string, initial?: string): boolean {
     : col === "code" ? (r.item.code ?? "")
     : col === "loc" ? (r.item.loc ?? "")
     : col === "cat" ? (r.item.cat ?? "")
-    : col === "vol" ? (r.item.qtyExpr ?? numStr(r.item.qty ?? 0))
-    : col === "price" ? (r.item.priceExpr ?? numStr(r.item.price ?? 0))
+    : col === "vol" ? (r.item.qtyExpr ?? (r.item.qty === undefined ? "" : numStr(r.item.qty)))
+    : col === "price" ? (r.item.priceExpr ?? (r.item.price === undefined ? "" : numStr(r.item.price)))
     : "";
   setUi(pkey("edit"), { id, col, value: initial ?? cur });
   return true;
@@ -99,27 +96,35 @@ export function commitEdit(): boolean {
     } else if (e.col === "vol" || e.col === "price") {
       const parsed = parseNumeric(v);
       if (v && !parsed.ok) {
-        toast(`${badNumeric(e.col)} "${v}": ${parsed.message} — perbaiki atau tekan Esc`);
+        const msg = parsed.message ?? "Rumus tidak valid";
+        setUi(pkey("edit"), { ...e, error: msg });
+        toast(`${badNumeric(e.col)} "${v}": ${msg} — perbaiki atau tekan Esc`);
         return false;
       }
       const isExpr = v.startsWith("=");
       const num = parsed.ok ? (parsed.value as number) : 0;
       if (isExpr && num < 0) {
-        toast(`${badNumeric(e.col)} negatif (${num}) — periksa kembali rumus`);
+        const msg = `${badNumeric(e.col)} negatif (${num})`;
+        setUi(pkey("edit"), { ...e, error: msg });
+        toast(`${msg} — periksa kembali rumus`);
         return false;
       }
       if (e.col === "vol") {
         if (r.item.vol?.length) {
-          toast("Volume berasal dari Rincian Volume — edit di panel Rincian Volume");
+          const msg = "Volume berasal dari Rincian Volume — edit di panel Rincian Volume";
+          setUi(pkey("edit"), { ...e, error: msg });
+          toast(msg);
           return false;
         }
-        updateItem(r.id, { qty: num, qtyExpr: isExpr ? v : undefined }, isExpr ? "Ubah volume (rumus)" : "Ubah volume");
+        updateItem(r.id, { qty: v ? num : 0, qtyExpr: isExpr ? v : undefined }, isExpr ? "Ubah volume (rumus)" : "Ubah volume");
       } else {
         if (r.ahsp) {
-          toast(`Harga satuan berasal dari AHSP ${r.ahsp} — kosongkan Kode AHSP untuk harga langsung`);
+          const msg = `Harga satuan berasal dari AHSP ${r.ahsp} — kosongkan Kode AHSP untuk harga langsung`;
+          setUi(pkey("edit"), { ...e, error: msg });
+          toast(msg);
           return false;
         }
-        updateItem(r.id, { price: num, priceExpr: isExpr ? v : undefined }, isExpr ? "Ubah harga satuan (rumus)" : "Ubah harga satuan langsung");
+        updateItem(r.id, { price: v ? num : undefined, priceExpr: isExpr ? v : undefined }, isExpr ? "Ubah harga satuan (rumus)" : "Ubah harga satuan langsung");
       }
     }
   }
@@ -177,19 +182,28 @@ export function deleteSelected() {
   cancelEdit();
   const c = getComputed();
   const groups = ids.filter((id) => c?.byId.get(id)?.type === "group");
-  const confirm = groups.length
-    ? () => {
-        // penghapusan kelompok langsung dieksekusi satu transaksi; undo tersedia
-        const next = deleteRows(ids);
-        selectItem(next);
-        toast(`${ids.length} baris dihapus (termasuk ${groups.length} kelompok) — Ctrl+Z untuk mengurungkan`);
-      }
-    : () => {
-        const next = deleteRows(ids);
-        selectItem(next);
-        toast(`${ids.length} baris dihapus — Ctrl+Z untuk mengurungkan`);
-      };
-  confirm();
+  const childCount = groups.reduce((s, id) => s + (c?.byId.get(id)?.nItems ?? 0), 0);
+  const impact = ids.reduce((s, id) => s + (c?.byId.get(id)?.total ?? 0), 0);
+  const exec = () => {
+    const next = deleteRows(ids);
+    selectItem(next);
+    toast(
+      groups.length
+        ? `${ids.length} baris dihapus (termasuk ${groups.length} kelompok) — Ctrl+Z untuk mengurungkan`
+        : `${ids.length} baris dihapus — Ctrl+Z untuk mengurungkan`,
+    );
+  };
+  if (childCount > 0 || ids.length > 1) {
+    openDialog({
+      title: groups.length ? "Hapus Kelompok Pekerjaan" : `Hapus ${ids.length} Baris`,
+      message: `${groups.length ? `${groups.length} kelompok (berisi ${childCount} pekerjaan)` : `${ids.length} baris`} akan dihapus${impact > 0 ? ` dengan nilai Rp ${rp(impact)}` : ""}. Penghapusan menjadi satu langkah dan dapat dibatalkan dengan Ctrl+Z.`,
+      danger: true,
+      okLabel: "Hapus",
+      onOk: exec,
+    });
+  } else {
+    exec();
+  }
 }
 export function selectedRowIds(): string[] {
   const sel = getGridSel();

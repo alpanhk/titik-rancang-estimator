@@ -1,0 +1,27 @@
+[package]
+name = "tr_next_desktop"
+version = "0.2.0"
+description = "Shell desktop Windows (Tauri) offline untuk Titik Rancang Estimator NEXT — tahap N2"
+edition = "2024"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# Versi mayor mengikuti studio/src-tauri/Cargo.lock (R17 existing).
+# Tahap N2 sengaja TIDAK menautkan crate tr_estimator (R17 engine -> N3),
+# rusqlite (format .tre3 -> N4), maupun pustaka jaringan/updater apa pun.
+tauri = { version = "2", features = [] }
+rfd = "0.15"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+
+[profile.release]
+opt-level = 1
+debug = false
+strip = true
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]

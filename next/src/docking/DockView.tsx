@@ -8,7 +8,7 @@ import { createStore, useStore } from "@/core/store";
 import { PANEL_MAP, panelTitle } from "@/registry/meta";
 import { openMenu, toast, type MenuItem } from "@/state/app";
 import {
-  activate, autoHide, closeOthers, closePanel, defaultFloatRect, dockPanels, floatPanel, getLayout, layoutStore, moveGroup, movePanel, raiseFloat,
+  activate, autoHide, closeGroup, closeOthers, closePanel, defaultFloatRect, dockPanels, floatPanel, getLayout, layoutStore, moveGroup, movePanel, raiseFloat,
   setAutoHideSize, setFloatRect, setFlyout, setFocus, setSizes, toggleMax, useLayout, useLayoutState,
 } from "@/state/layout";
 import * as M from "./model";
@@ -168,6 +168,7 @@ export function beginDrag(e: RPE, src: Src) {
   const finish = (commit: boolean) => {
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", cancel);
     window.removeEventListener("keydown", key, true);
     document.body.classList.remove("is-dragging");
     dragStore.set({ d: null });
@@ -198,6 +199,7 @@ export function beginDrag(e: RPE, src: Src) {
     else moveGroup(src.gid, target);
   };
   const up = () => finish(true);
+  const cancel = () => finish(false);
   const key = (ev: KeyboardEvent) => {
     if (ev.key === "Escape") {
       ev.preventDefault();
@@ -207,6 +209,7 @@ export function beginDrag(e: RPE, src: Src) {
   };
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", cancel);
   window.addEventListener("keydown", key, true);
 }
 
@@ -250,34 +253,58 @@ function DragOverlay() {
 // ---------- Menu panel (alternatif tanpa drag) ----------
 export function panelMenu(panel: string, gid: string | null): MenuItem[] {
   const l = getLayout();
+  const locked = layoutStore.get().locked;
   const g = gid ? M.findGroup(l, gid) : null;
   const f = g ? M.floatOf(l, g.id) : null;
   const auto = l.autohide.some((a) => a.panel === panel);
   const meta = PANEL_MAP.get(panel);
-  const others = M.dockedGroups(l.root).filter((x) => x.id !== gid);
+  const others = M.allGroups(l).filter((x) => x.id !== gid);
   const maxed = g ? (f ? !!f.max : l.max === g.id) : false;
-  const root = (zone: EdgeZone, label: string, icon: typeof Square): MenuItem => ({ label, icon, run: () => movePanel(panel, { kind: "root", zone }) });
+  const root = (zone: EdgeZone, label: string, icon: typeof Square): MenuItem => ({ label, icon, disabled: locked, run: () => movePanel(panel, { kind: "root", zone }) });
+  const setFSize = (fw: number, fh: number, center = false): MenuItem => ({
+    label: center ? `Pusatkan & ukuran sedang (${fw}×${fh})` : `${fw} × ${fh} px`,
+    disabled: locked,
+    run: () => {
+      if (!f) return;
+      const areaEl = document.getElementById("dock-area");
+      const aw = areaEl ? areaEl.clientWidth : window.innerWidth;
+      const ah = areaEl ? areaEl.clientHeight : window.innerHeight;
+      const w = Math.min(fw, Math.max(240, aw - 16));
+      const h = Math.min(fh, Math.max(150, ah - 16));
+      const x = center ? Math.max(8, Math.round((aw - w) / 2)) : clamp(f.x, 8, Math.max(8, aw - w - 8));
+      const y = center ? Math.max(8, Math.round((ah - h) / 2)) : clamp(f.y, 8, Math.max(8, ah - h - 8));
+      setFloatRect(f.id, { x, y, w, h });
+    },
+  });
   const items: (MenuItem | false | null)[] = [
-    { head: meta?.title ?? panel },
-    f || auto ? { label: "Dock kembali ke workspace", icon: Dock, run: () => dockPanels([panel]) } : null,
-    !f ? { label: "Lepas menjadi floating", icon: ExternalLink, run: () => floatPanel(panel) } : null,
-    !f && !auto ? { label: "Auto-hide ke tepi", icon: Pin, run: () => autoHide([panel]) } : null,
+    { head: `${meta?.title ?? panel}${locked ? " · terkunci" : ""}` },
+    f || auto ? { label: "Dock kembali ke workspace", icon: Dock, disabled: locked, run: () => dockPanels([panel]) } : null,
+    !f ? { label: "Lepas menjadi floating", icon: ExternalLink, keys: "Alt+Shift+F", disabled: locked, run: () => floatPanel(panel) } : null,
+    !f && !auto ? { label: "Auto-hide ke tepi", icon: Pin, keys: "Alt+Shift+H", disabled: locked, run: () => autoHide([panel]) } : null,
+    g && g.tabs.length > 1 && !f && !auto ? { label: "Auto-hide semua tab di kelompok ini", icon: Pin, disabled: locked, run: () => autoHide([...g.tabs]) } : null,
     g ? { label: maxed ? "Restore ukuran" : "Maksimalkan", icon: maxed ? Minimize2 : Maximize2, keys: "Alt+Shift+Enter", run: () => toggleMax(g.id) } : null,
+    f ? { head: "Ukuran jendela (tanpa mouse)" } : null,
+    f ? setFSize(380, 260) : null,
+    f ? setFSize(560, 400, true) : null,
+    f ? setFSize(760, 520) : null,
     { sep: true },
-    { head: "Dock ke sisi workspace" },
+    { head: "Pindahkan ke sisi workspace" },
     root("left", "Kiri", ArrowLeft),
     root("right", "Kanan", ArrowRight),
     root("top", "Atas", ArrowUp),
     root("bottom", "Bawah", ArrowDown),
     g && g.tabs.length > 1 && !f ? { head: "Pisahkan dari kelompok tab" } : null,
-    g && g.tabs.length > 1 && !f ? { label: "Pisahkan ke kanan", icon: ArrowRight, run: () => movePanel(panel, { kind: "group", gid: g.id, zone: "right" }) } : null,
-    g && g.tabs.length > 1 && !f ? { label: "Pisahkan ke bawah", icon: ArrowDown, run: () => movePanel(panel, { kind: "group", gid: g.id, zone: "bottom" }) } : null,
-    others.length ? { head: "Gabung sebagai tab dengan" } : null,
-    ...others.map((o): MenuItem => ({ label: o.tabs.slice(0, 3).map(panelTitle).join(", ") + (o.tabs.length > 3 ? "…" : ""), run: () => movePanel(panel, { kind: "group", gid: o.id, zone: "center" }) })),
+    g && g.tabs.length > 1 && !f ? { label: "Pisahkan ke kiri", icon: ArrowLeft, disabled: locked, run: () => movePanel(panel, { kind: "group", gid: g.id, zone: "left" }) } : null,
+    g && g.tabs.length > 1 && !f ? { label: "Pisahkan ke kanan", icon: ArrowRight, disabled: locked, run: () => movePanel(panel, { kind: "group", gid: g.id, zone: "right" }) } : null,
+    g && g.tabs.length > 1 && !f ? { label: "Pisahkan ke atas", icon: ArrowUp, disabled: locked, run: () => movePanel(panel, { kind: "group", gid: g.id, zone: "top" }) } : null,
+    g && g.tabs.length > 1 && !f ? { label: "Pisahkan ke bawah", icon: ArrowDown, disabled: locked, run: () => movePanel(panel, { kind: "group", gid: g.id, zone: "bottom" }) } : null,
+    others.length ? { head: "Pindahkan & gabung tab dengan" } : null,
+    ...others.map((o): MenuItem => ({ label: o.tabs.slice(0, 3).map(panelTitle).join(", ") + (o.tabs.length > 3 ? "…" : "") + (M.floatOf(l, o.id) ? " (floating)" : ""), disabled: locked, run: () => movePanel(panel, { kind: "group", gid: o.id, zone: "center" }) })),
     ...dockHooks.extraMenu(panel),
     { sep: true },
-    { label: "Tutup", icon: X, run: () => closePanel(panel) },
+    { label: "Tutup panel ini", icon: X, keys: "Alt+W", run: () => closePanel(panel) },
     g && g.tabs.length > 1 ? { label: "Tutup tab lain di kelompok ini", run: () => closeOthers(panel) } : null,
+    g && g.tabs.length > 1 ? { label: "Tutup semua tab di kelompok ini", run: () => closeGroup(g.id) } : null,
   ];
   return items.filter((x): x is MenuItem => !!x);
 }
@@ -308,6 +335,7 @@ function startSplit(e: RPE, s: SplitNode, i: number, el: HTMLElement | null) {
   const done = (commit: boolean) => {
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", cancel);
     window.removeEventListener("keydown", key, true);
     document.body.classList.remove(cl);
     if (commit) setSizes(s.id, sizes);
@@ -317,6 +345,7 @@ function startSplit(e: RPE, s: SplitNode, i: number, el: HTMLElement | null) {
     }
   };
   const up = () => done(true);
+  const cancel = () => done(false);
   const key = (ev: KeyboardEvent) => {
     if (ev.key === "Escape") {
       ev.stopPropagation();
@@ -325,6 +354,7 @@ function startSplit(e: RPE, s: SplitNode, i: number, el: HTMLElement | null) {
   };
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", cancel);
   window.addEventListener("keydown", key, true);
 }
 function equalize(s: SplitNode, i: number) {
@@ -336,13 +366,47 @@ function equalize(s: SplitNode, i: number) {
   setSizes(s.id, sizes);
 }
 
+function nudgeSplit(s: SplitNode, i: number, deltaFrac: number) {
+  if (layoutStore.get().locked) return;
+  const sizes = [...s.sizes];
+  const wsum = sizes[i] + sizes[i + 1];
+  const minW = wsum * 0.1;
+  const na = clamp(sizes[i] + wsum * deltaFrac, minW, wsum - minW);
+  sizes[i] = na;
+  sizes[i + 1] = wsum - na;
+  setSizes(s.id, sizes, true);
+}
+
 function SplitView({ s, render }: { s: SplitNode; render: Render }) {
   const ref = useRef<HTMLDivElement>(null);
+  const horiz = s.dir === "row";
   return (
     <div ref={ref} className={cls("split", s.dir)} data-split={s.id}>
       {s.children.map((c, i) => (
         <Fragment key={c.id}>
-          {i > 0 && <div className={cls("splitter", s.dir)} title="Seret untuk mengubah ukuran · klik ganda untuk menyamakan" onPointerDown={(e) => startSplit(e, s, i - 1, ref.current)} onDoubleClick={() => equalize(s, i - 1)} />}
+          {i > 0 && (
+            <div
+              className={cls("splitter", s.dir)}
+              role="separator"
+              tabIndex={0}
+              aria-orientation={horiz ? "vertical" : "horizontal"}
+              aria-label={horiz ? "Ubah lebar panel — seret atau tekan panah kiri/kanan" : "Ubah tinggi panel — seret atau tekan panah atas/bawah"}
+              aria-valuenow={Math.round(((s.sizes[i - 1] ?? 1) / ((s.sizes[i - 1] ?? 1) + (s.sizes[i] ?? 1))) * 100)}
+              aria-valuemin={10}
+              aria-valuemax={90}
+              title="Seret atau fokus lalu tekan panah untuk mengubah ukuran · klik ganda / Enter untuk menyamakan"
+              onPointerDown={(e) => startSplit(e, s, i - 1, ref.current)}
+              onDoubleClick={() => equalize(s, i - 1)}
+              onKeyDown={(e) => {
+                const step = e.shiftKey ? 0.1 : e.ctrlKey || e.metaKey ? 0.015 : 0.05;
+                if (horiz && e.key === "ArrowLeft") return void (e.preventDefault(), nudgeSplit(s, i - 1, -step));
+                if (horiz && e.key === "ArrowRight") return void (e.preventDefault(), nudgeSplit(s, i - 1, step));
+                if (!horiz && e.key === "ArrowUp") return void (e.preventDefault(), nudgeSplit(s, i - 1, -step));
+                if (!horiz && e.key === "ArrowDown") return void (e.preventDefault(), nudgeSplit(s, i - 1, step));
+                if (e.key === "Enter" || e.key === "Home") return void (e.preventDefault(), equalize(s, i - 1));
+              }}
+            />
+          )}
           <div className="split-child" style={{ flex: `${s.sizes[i] ?? 1} 1 0px` }}>
             <NodeView node={c} render={render} />
           </div>
@@ -396,22 +460,44 @@ function GroupView({ g, render, float }: { g: GroupNode; render: Render; float?:
             <GripVertical />
           </span>
         )}
-        <div className="tabstrip" data-tabstrip ref={stripRef}>
-          {g.tabs.map((id) => {
+        <div className="tabstrip" data-tabstrip role="tablist" ref={stripRef}>
+          {g.tabs.map((id, ti) => {
             const meta = PANEL_MAP.get(id);
             if (!meta) return null;
             const Icon = meta.icon;
             return (
               <div
                 key={id}
+                role="tab"
+                tabIndex={id === g.active ? 0 : -1}
+                aria-selected={id === g.active}
                 className={cls("tab", id === g.active && "active", meta.kind === "doc" && "doc")}
                 data-tab-id={id}
-                title={`${meta.title} — ${meta.desc}\nSeret tab untuk memindahkan panel ini saja · klik ganda untuk maksimalkan · klik kanan untuk menu`}
+                title={`${meta.title} — ${meta.desc}\nSeret tab untuk memindahkan panel ini saja · panah kiri/kanan ganti tab · klik ganda untuk maksimalkan · klik kanan untuk menu`}
                 onPointerDown={(e) => {
                   if (e.button !== 0) return;
                   e.stopPropagation();
                   activate(g.id, id);
                   beginDrag(e, { kind: "panel", panel: id });
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowRight" || e.key === "ArrowLeft" || e.key === "Home" || e.key === "End") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const ni = e.key === "Home" ? 0 : e.key === "End" ? g.tabs.length - 1 : (ti + (e.key === "ArrowRight" ? 1 : -1) + g.tabs.length) % g.tabs.length;
+                    const nid = g.tabs[ni];
+                    activate(g.id, nid);
+                    stripRef.current?.querySelector<HTMLElement>(`[data-tab-id="${nid}"]`)?.focus();
+                  } else if (e.key === "Delete") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    closePanel(id);
+                  } else if ((e.shiftKey && e.key === "F10") || e.key === "ContextMenu") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    openMenu({ x: rect.left, y: rect.bottom + 2 }, panelMenu(id, g.id));
+                  }
                 }}
                 onDoubleClick={(e) => {
                   e.stopPropagation();
@@ -432,7 +518,7 @@ function GroupView({ g, render, float }: { g: GroupNode; render: Render; float?:
                 <Icon className="ico" />
                 <span className="tab-t">{meta.title}</span>
                 {dockHooks.badge(id)}
-                <button className="tab-x" title={`Tutup ${meta.title}`} onPointerDown={stop} onDoubleClick={stop} onClick={() => closePanel(id)}>
+                <button className="tab-x" aria-label={`Tutup ${meta.title}`} title={`Tutup ${meta.title}`} onPointerDown={stop} onDoubleClick={stop} onClick={() => closePanel(id)}>
                   <X />
                 </button>
               </div>
@@ -443,6 +529,7 @@ function GroupView({ g, render, float }: { g: GroupNode; render: Render; float?:
           {overflow && (
             <button
               className="hbtn"
+              aria-label="Daftar semua tab di kelompok ini"
               title="Daftar semua tab di kelompok ini"
               onClick={(e) =>
                 openMenu(
@@ -454,27 +541,27 @@ function GroupView({ g, render, float }: { g: GroupNode; render: Render; float?:
               <ChevronDown />
             </button>
           )}
-          <button className="hbtn" data-act="menu" title="Menu panel: dock, pisahkan, gabung, float…" onClick={(e) => openMenu(e, panelMenu(g.active, g.id))}>
+          <button className="hbtn" data-act="menu" aria-label="Menu panel" title="Menu panel: pindahkan, pisahkan, gabung, float… (Alt+Shift+M)" onClick={(e) => openMenu(e, panelMenu(g.active, g.id))}>
             <MoreVertical />
           </button>
           {float ? (
-            <button className="hbtn" data-act="dock" title="Dock kembali ke workspace" onClick={() => dockPanels([g.active, ...g.tabs.filter((t) => t !== g.active)])}>
+            <button className="hbtn" data-act="dock" aria-label="Dock kembali ke workspace" title="Dock kembali ke workspace" onClick={() => dockPanels([g.active, ...g.tabs.filter((t) => t !== g.active)])}>
               <Dock />
             </button>
           ) : (
             <>
-              <button className="hbtn opt" data-act="autohide" title="Auto-hide: sembunyikan panel aktif ke tepi" onClick={() => autoHide([g.active])}>
+              <button className="hbtn opt" data-act="autohide" aria-label="Auto-hide ke tepi" title="Auto-hide: sembunyikan panel aktif ke tepi (Alt+Shift+H)" onClick={() => autoHide([g.active])}>
                 <Pin />
               </button>
-              <button className="hbtn opt" data-act="float" title="Lepas panel aktif menjadi floating window" onClick={() => floatPanel(g.active)}>
+              <button className="hbtn opt" data-act="float" aria-label="Lepas menjadi floating window" title="Lepas panel aktif menjadi floating window (Alt+Shift+F)" onClick={() => floatPanel(g.active)}>
                 <ExternalLink />
               </button>
             </>
           )}
-          <button className="hbtn opt2" data-act="max" title={isMax ? "Restore (Alt+Shift+Enter)" : "Maksimalkan (Alt+Shift+Enter)"} onClick={() => toggleMax(g.id)}>
+          <button className="hbtn opt2" data-act="max" aria-label={isMax ? "Restore panel" : "Maksimalkan panel"} title={isMax ? "Restore (Alt+Shift+Enter)" : "Maksimalkan (Alt+Shift+Enter)"} onClick={() => toggleMax(g.id)}>
             {isMax ? <Minimize2 /> : <Maximize2 />}
           </button>
-          <button className="hbtn" data-act="close" title="Tutup panel aktif" onClick={() => closePanel(g.active)}>
+          <button className="hbtn" data-act="close" aria-label="Tutup panel aktif" title="Tutup panel aktif (Alt+W)" onClick={() => closePanel(g.active)}>
             <X />
           </button>
         </div>
@@ -488,10 +575,17 @@ function GroupView({ g, render, float }: { g: GroupNode; render: Render; float?:
 
 // ---------- Floating window ----------
 const HANDLES = ["n", "s", "e", "w", "ne", "nw", "se", "sw"] as const;
-function startResize(e: RPE, f: FloatWin, dir: string, el: HTMLElement | null) {
-  if (!el || e.button !== 0) return;
+const HANDLE_CURSOR: Record<(typeof HANDLES)[number], string> = {
+  n: "ns-resize", s: "ns-resize", e: "ew-resize", w: "ew-resize",
+  ne: "nesw-resize", sw: "nesw-resize", nw: "nwse-resize", se: "nwse-resize",
+};
+function startResize(e: RPE, f: FloatWin, dir: (typeof HANDLES)[number], el: HTMLElement | null) {
+  if (!el || e.button !== 0 || layoutStore.get().locked) return;
   e.preventDefault();
   e.stopPropagation();
+  const areaEl = document.getElementById("dock-area");
+  const aw = areaEl ? areaEl.clientWidth : window.innerWidth;
+  const ah = areaEl ? areaEl.clientHeight : window.innerHeight;
   const r0 = { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight };
   const sx = e.clientX;
   const sy = e.clientY;
@@ -502,40 +596,45 @@ function startResize(e: RPE, f: FloatWin, dir: string, el: HTMLElement | null) {
     const dx = ev.clientX - sx;
     const dy = ev.clientY - sy;
     r = { ...r0 };
-    if (dir.includes("e")) r.w = Math.max(MW, r0.w + dx);
-    if (dir.includes("s")) r.h = Math.max(MH, r0.h + dy);
+    if (dir.includes("e")) r.w = clamp(r0.w + dx, MW, Math.max(MW, aw - r0.x + 200));
+    if (dir.includes("s")) r.h = clamp(r0.h + dy, MH, Math.max(MH, ah - r0.y));
     if (dir.includes("w")) {
-      r.w = Math.max(MW, r0.w - dx);
-      r.x = r0.x + r0.w - r.w;
+      const nw = Math.max(MW, r0.w - dx);
+      r.w = nw;
+      r.x = Math.min(r0.x + r0.w - MW, r0.x + r0.w - nw);
     }
     if (dir.includes("n")) {
-      r.h = Math.max(MH, r0.h - dy);
-      r.y = r0.y + r0.h - r.h;
-      if (r.y < 0) {
-        r.h += r.y;
-        r.y = 0;
-      }
+      const bottom = r0.y + r0.h;
+      const ny = clamp(r0.y + dy, 0, Math.max(0, bottom - MH));
+      r.y = ny;
+      r.h = Math.max(MH, bottom - ny);
     }
     Object.assign(el.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
   };
   const done = (commit: boolean) => {
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", cancel);
     window.removeEventListener("keydown", key, true);
-    document.body.classList.remove("is-dragging");
+    document.body.classList.remove("is-resizing");
+    document.body.style.cursor = "";
     if (commit) setFloatRect(f.id, r);
     else Object.assign(el.style, { left: `${r0.x}px`, top: `${r0.y}px`, width: `${r0.w}px`, height: `${r0.h}px` });
   };
   const up = () => done(true);
+  const cancel = () => done(false);
   const key = (ev: KeyboardEvent) => {
     if (ev.key === "Escape") {
+      ev.preventDefault();
       ev.stopPropagation();
       done(false);
     }
   };
-  document.body.classList.add("is-dragging");
+  document.body.classList.add("is-resizing");
+  document.body.style.cursor = HANDLE_CURSOR[dir];
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", cancel);
   window.addEventListener("keydown", key, true);
 }
 
@@ -552,7 +651,7 @@ function FloatView({ f, area, render }: { f: FloatWin; area: { w: number; h: num
   return (
     <div ref={ref} className={cls("float", f.max && "max")} data-float-id={f.id} style={style} onPointerDownCapture={() => raiseFloat(f.id)}>
       <GroupView g={f.group} render={render} float={f} />
-      {!f.max && HANDLES.map((d) => <div key={d} className={`rz rz-${d}`} onPointerDown={(e) => startResize(e, f, d, ref.current)} />)}
+      {!f.max && HANDLES.map((d) => <div key={d} data-rz={d} className={`rz rz-${d}`} onPointerDown={(e) => startResize(e, f, d, ref.current)} />)}
     </div>
   );
 }
@@ -597,24 +696,45 @@ function Flyout({ a, render }: { a: AutoHide; render: Render }) {
   const style = horiz ? { width: a.size } : { height: a.size };
   const rz = (e: RPE) => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || e.button !== 0 || layoutStore.get().locked) return;
     e.preventDefault();
+    e.stopPropagation();
+    const areaEl = document.getElementById("dock-area");
+    const maxS = Math.max(220, (areaEl ? (horiz ? areaEl.clientWidth : areaEl.clientHeight) : 900) - 48);
     const s0 = horiz ? el.offsetWidth : el.offsetHeight;
     const p0 = horiz ? e.clientX : e.clientY;
     let s = s0;
+    const cl = horiz ? "is-resizing-x" : "is-resizing-y";
+    document.body.classList.add(cl);
     const move = (ev: PointerEvent) => {
       const d = (horiz ? ev.clientX : ev.clientY) - p0;
-      s = Math.max(180, a.side === "left" ? s0 + d : s0 - d);
+      s = clamp(a.side === "left" ? s0 + d : s0 - d, 180, maxS);
       if (horiz) el.style.width = `${s}px`;
       else el.style.height = `${s}px`;
     };
-    const up = () => {
+    const done = (commit: boolean) => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
-      setAutoHideSize(a.panel, s);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("keydown", key, true);
+      document.body.classList.remove(cl);
+      if (commit) setAutoHideSize(a.panel, s);
+      else if (horiz) el.style.width = `${s0}px`;
+      else el.style.height = `${s0}px`;
+    };
+    const up = () => done(true);
+    const cancel = () => done(false);
+    const key = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        done(false);
+      }
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("keydown", key, true);
   };
   return (
     <div ref={ref} className={cls("flyout", a.side)} style={style} data-flyout={a.panel} onPointerDownCapture={() => setFocus(a.panel)}>
@@ -625,13 +745,13 @@ function Flyout({ a, render }: { a: AutoHide; render: Render }) {
           <em>auto-hide</em>
         </div>
         <div className="grp-ctl">
-          <button className="hbtn" data-act="pin" title="Pin: dock permanen di workspace" onClick={() => dockPanels([a.panel])}>
+          <button className="hbtn" data-act="pin" aria-label="Pin panel ke workspace" title="Pin: dock permanen di workspace" onClick={() => dockPanels([a.panel])}>
             <PinOff />
           </button>
-          <button className="hbtn" title="Lepas menjadi floating" onClick={() => floatPanel(a.panel)}>
+          <button className="hbtn" aria-label="Lepas menjadi floating" title="Lepas menjadi floating" onClick={() => floatPanel(a.panel)}>
             <ExternalLink />
           </button>
-          <button className="hbtn" title="Sembunyikan (Esc)" onClick={() => setFlyout(null)}>
+          <button className="hbtn" aria-label="Sembunyikan flyout" title="Sembunyikan (Esc)" onClick={() => setFlyout(null)}>
             <X />
           </button>
         </div>
@@ -639,7 +759,29 @@ function Flyout({ a, render }: { a: AutoHide; render: Render }) {
       <div className="grp-body" data-panel={a.panel}>
         {render(a.panel)}
       </div>
-      <div className={cls("fly-rz", a.side)} onPointerDown={rz} />
+      <div
+        className={cls("fly-rz", a.side)}
+        data-fly-rz={a.side}
+        role="separator"
+        tabIndex={0}
+        aria-orientation={horiz ? "vertical" : "horizontal"}
+        aria-label={`Ubah ukuran flyout ${m.title}`}
+        title="Seret atau tekan panah untuk mengubah ukuran flyout"
+        onPointerDown={rz}
+        onKeyDown={(e) => {
+          if (layoutStore.get().locked) return;
+          const step = e.shiftKey ? 48 : 20;
+          if (horiz && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+            e.preventDefault();
+            const sign = (a.side === "left" ? 1 : -1) * (e.key === "ArrowRight" ? 1 : -1);
+            setAutoHideSize(a.panel, clamp(a.size + sign * step, 180, Math.max(220, window.innerWidth - 80)));
+          } else if (!horiz && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+            e.preventDefault();
+            const sign = e.key === "ArrowUp" ? 1 : -1;
+            setAutoHideSize(a.panel, clamp(a.size + sign * step, 140, Math.max(200, window.innerHeight - 160)));
+          }
+        }}
+      />
     </div>
   );
 }

@@ -141,45 +141,154 @@ export function usePersistState<T extends object>(store: Store<T>): PersistState
   );
 }
 
+export type SaveKind = "saved" | "auto" | "saving" | "dirty" | "cancelled" | "failed" | "memory";
+
+export interface SaveIndicatorResult {
+  label: string;
+  short: string;
+  tone: "ok" | "warn" | "err";
+  kind: SaveKind;
+  title: string;
+}
+
+export interface DesktopSaveInfo {
+  status: "idle" | "saving" | "ok" | "cancelled" | "failed";
+  path?: string;
+  fileName?: string;
+  atLabel?: string;
+  rev?: number;
+  sha256?: string;
+  error?: string;
+}
+
 /**
- * Label indikator simpan yang jujur: "Tersimpan" hanya bila status persist "ok"
- * (penulisan terverifikasi / simpanan lama termuat) dan tidak ada perubahan tertunda.
+ * Label indikator simpan yang jujur (A17/A18/A19):
+ * - "Tersimpan" hanya bila penulisan terverifikasi baca-balik (localStorage di browser,
+ *   atau rename atomik + SHA-256 baca-balik di shell desktop) dan tidak ada ubahan tertunda.
+ * - Membedakan jelas: tersimpan, otomatis (draf), menyimpan, belum tersimpan, dibatalkan, gagal.
  */
-export function saveIndicator(dirty: number, persist: PersistState, savedLabel?: string | null): { label: string; tone: "ok" | "warn" | "err"; title: string } {
+export function saveIndicator(
+  dirty: number,
+  persist: PersistState,
+  savedLabel?: string | null,
+  desktop?: DesktopSaveInfo | null,
+): SaveIndicatorResult {
+  if (desktop) {
+    const fname = desktop.fileName ?? "berkas proyek";
+    const loc = desktop.path ? `Berkas: ${desktop.path}` : "Belum tertaut ke berkas di disk";
+    const meta = [
+      desktop.rev ? `revisi #${desktop.rev}` : "",
+      desktop.sha256 ? `SHA-256 ${desktop.sha256.slice(0, 12)}…` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    if (desktop.status === "saving") {
+      return {
+        label: "Menyimpan ke berkas…",
+        short: "Menyimpan…",
+        tone: "warn",
+        kind: "saving",
+        title: `Menulis atomik & memverifikasi baca-balik ke ${fname}…`,
+      };
+    }
+    if (desktop.status === "failed") {
+      return {
+        label: dirty > 0 ? `Gagal simpan ke disk · ${dirty} ubahan` : "Gagal simpan ke disk",
+        short: "Gagal simpan!",
+        tone: "err",
+        kind: "failed",
+        title: `Penyimpanan berkas GAGAL${desktop.error ? `: ${desktop.error}` : ""}. ${loc}. Berkas lama (bila ada) tidak diubah. Klik untuk mencoba lagi atau Simpan Sebagai.`,
+      };
+    }
+    if (desktop.status === "cancelled") {
+      return {
+        label: dirty > 0 ? `Simpan dibatalkan · ${dirty} belum disimpan` : "Simpan dibatalkan",
+        short: "Dibatalkan",
+        tone: "warn",
+        kind: "cancelled",
+        title: `Dialog penyimpanan dibatalkan pengguna — tidak ada berkas yang ditulis. ${dirty > 0 ? `Masih ada ${dirty} perubahan belum disimpan ke berkas.` : ""} Klik atau tekan Ctrl+S untuk menyimpan.`,
+      };
+    }
+    if (desktop.status === "ok" && dirty === 0) {
+      return {
+        label: desktop.atLabel ? `Tersimpan ${desktop.atLabel} · ${fname}` : `Tersimpan · ${fname}`,
+        short: desktop.atLabel ? `Tersimpan ${desktop.atLabel}` : "Tersimpan",
+        tone: "ok",
+        kind: "saved",
+        title: `Terverifikasi baca-balik di disk. ${loc}${meta ? ` (${meta})` : ""}.`,
+      };
+    }
+    if (persist.status === "failed") {
+      return {
+        label: dirty > 0 ? `Gagal simpan draf · ${dirty} ubahan` : "Gagal simpan draf",
+        short: "Gagal simpan!",
+        tone: "err",
+        kind: "failed",
+        title: `Gagal menulis draf lokal${persist.error ? `: ${persist.error}` : ""}. Klik atau tekan Ctrl+S untuk langsung menyimpan ke berkas .trnext.json di disk.`,
+      };
+    }
+    if (!desktop.path) {
+      return {
+        label: dirty > 0 ? `Belum disimpan ke berkas · ${dirty} ubahan` : "Belum ada berkas disk",
+        short: dirty > 0 ? `${dirty} belum disimpan` : "Belum ada berkas",
+        tone: "warn",
+        kind: "dirty",
+        title: "Proyek belum disimpan ke berkas .trnext.json di disk (draf sementara tersimpan di profil lokal aplikasi). Klik atau tekan Ctrl+S untuk memilih lokasi berkas.",
+      };
+    }
+    return {
+      label: dirty > 0 ? `Belum disimpan · ${dirty} ubahan (${fname})` : `Siap simpan · ${fname}`,
+      short: dirty > 0 ? `${dirty} belum disimpan` : "Siap simpan",
+      tone: "warn",
+      kind: "dirty",
+      title: `${dirty > 0 ? `${dirty} perubahan belum ditulis ke ${desktop.path}. ` : ""}Draf otomatis aman di profil aplikasi. Klik atau tekan Ctrl+S untuk menulis atomik.`,
+    };
+  }
+
   if (persist.status === "failed") {
     return {
-      label: dirty > 0 ? `● Penyimpanan gagal · ${dirty} perubahan` : "Penyimpanan gagal",
+      label: dirty > 0 ? `Gagal simpan · ${dirty} ubahan` : "Gagal simpan",
+      short: "Gagal simpan!",
       tone: "err",
-      title: `Gagal menulis ke penyimpanan browser lokal${persist.error ? `: ${persist.error}` : ""}. Data belum aman — kosongkan ruang lalu tekan Ctrl+S, atau segera gunakan File › Ekspor Proyek (JSON) sebagai cadangan offline.`,
+      kind: "failed",
+      title: `Gagal menulis ke penyimpanan browser lokal${persist.error ? `: ${persist.error}` : ""}. Data belum aman — klik untuk mencoba lagi atau ekspor Proyek (JSON) sebagai cadangan offline.`,
     };
   }
   if (persist.status === "pending") {
     return {
-      label: dirty > 0 ? `● ${dirty} perubahan belum disimpan` : "Menyimpan…",
+      label: dirty > 0 ? `Menyimpan otomatis… (${dirty} ubahan)` : "Menyimpan otomatis…",
+      short: "Menyimpan…",
       tone: "warn",
+      kind: "saving",
       title: "Perubahan sedang ditulis ke penyimpanan browser lokal…",
     };
   }
   if (persist.status === "ok") {
     return dirty > 0
       ? {
-          label: `Draf tersimpan otomatis · ${dirty} perubahan belum ditandai`,
+          label: `Otomatis tersimpan · ${dirty} belum ditandai`,
+          short: `Otomatis · ${dirty} ubahan`,
           tone: "warn",
-          title: "Draf sudah tertulis dan terverifikasi di penyimpanan browser. Tekan Ctrl+S untuk menandai tersimpan.",
+          kind: "auto",
+          title: `Draf sudah tertulis dan terverifikasi otomatis di browser (${dirty} perubahan sejak simpan manual terakhir). Klik atau tekan Ctrl+S untuk menandai titik simpan.`,
         }
       : {
           label: savedLabel ? `Tersimpan ${savedLabel}` : "Tersimpan",
+          short: savedLabel ? `Tersimpan ${savedLabel}` : "Tersimpan",
           tone: "ok",
+          kind: "saved",
           title: "Semua perubahan tertulis dan terverifikasi di penyimpanan browser lokal.",
         };
   }
   return {
-    label: dirty > 0 ? `● ${dirty} perubahan belum disimpan` : "Belum tersimpan di browser",
+    label: dirty > 0 ? `Belum tersimpan · ${dirty} ubahan` : persist.status === "none" ? "Memori saja (ekspor JSON)" : "Belum tersimpan",
+    short: persist.status === "none" ? "Memori saja" : "Belum tersimpan",
     tone: "warn",
+    kind: persist.status === "none" ? "memory" : "dirty",
     title:
       persist.status === "none"
         ? "Penyimpanan lokal tidak tersedia di lingkungan ini. Gunakan File › Ekspor Proyek (JSON) sebagai cadangan offline."
-        : "Data masih di memori aplikasi dan belum tertulis ke penyimpanan browser. Perubahan berikutnya tersimpan otomatis; atau tekan Ctrl+S.",
+        : "Data masih di memori aplikasi dan belum tertulis ke penyimpanan browser. Klik atau tekan Ctrl+S untuk menyimpan.",
   };
 }
 

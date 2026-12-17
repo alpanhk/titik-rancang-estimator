@@ -114,17 +114,26 @@ export function BimViewerPanel(_: PanelProps) {
   const pan = (ev: RPE) => {
     if (ev.button !== 0 || (ev.target as Element).closest("[data-el]")) return;
     const svg = svgRef.current;
-    if (!svg) return;
+    if (!svg || !svg.clientWidth) return;
     const k = vw / svg.clientWidth;
     const s = { x: ev.clientX, y: ev.clientY, vx: view.x, vy: view.y };
     const move = (m: PointerEvent) => svg.setAttribute("viewBox", `${bx + (bw - vw) / 2 + s.vx - (m.clientX - s.x) * k} ${by + (bh - vh) / 2 + s.vy - (m.clientY - s.y) * k} ${vw} ${vh}`);
-    const up = (m: PointerEvent) => {
+    const cleanup = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+    };
+    const up = (m: PointerEvent) => {
+      cleanup();
       setView({ ...view, x: s.vx - (m.clientX - s.x) * k, y: s.vy - (m.clientY - s.y) * k });
+    };
+    const cancel = () => {
+      cleanup();
+      svg.setAttribute("viewBox", `${bx + (bw - vw) / 2 + s.vx} ${by + (bh - vh) / 2 + s.vy} ${vw} ${vh}`);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
   };
   const els = geo.faces.map((f) => {
     const e = f.e;

@@ -48,6 +48,8 @@ export interface WorkItem {
   vol?: VolRow[];
   el?: ElFilter;
   measure?: Measure;
+  /** Sumber pekerjaan (kanonis N3/K2): token persis `[NONPPN]` di medan ini yang mengeluarkan item dari dasar PPN. Kosong = belum diklasifikasi; token pada uraian lama TIDAK dipindah diam-diam (lihat daftar konfirmasi nonppnConfirmationList). */
+  source?: string;
 }
 
 export interface ProjectInfo {
@@ -68,6 +70,34 @@ export interface ProjectInfo {
   lantai: number;
   /** Buku harga wilayah/periode yang dipilih proyek. */
   priceBookId?: string;
+  /** Pembulatan total proyek (K3); opsional — jalur kanonis memakai default paritas 1000/true bila kosong. */
+  rounding?: number;
+  roundDown?: boolean;
+}
+
+/** Satu harga efektif beku milik proyek (skema L41 `hargaEfektifProyek`): harga saat proyek dikunci, BUKAN harga master terkini. */
+export interface SnapshotHargaEfektif {
+  resourceId: string;
+  datasetId: string;
+  versiDataset: string;
+  satuan: string;
+  hargaDasarSaatPin: number;
+  faktorSaatPin: number;
+  /** hargaDasarSaatPin × faktorSaatPin, atau override proyek saat pin bila override ikut dibekukan pemanggil. */
+  hargaEfektif: number;
+  statusVerifikasiSaatPin: string;
+}
+
+/** Pin snapshot harga milik PROYEK (skema L41 `snapshotProyek`, lot L95): pembaruan master tidak mengubah RAB lama karena hitung ulang memakai harga beku ini. */
+export interface SnapshotProyek {
+  datasetId: string;
+  versiDatasetDipin: string;
+  priceBookId: string;
+  faktorSaatPin: number;
+  schemaVersion: string;
+  hargaEfektif: SnapshotHargaEfektif[];
+  dikunciPada: string;
+  hashSnapshot: string;
 }
 
 export interface Project {
@@ -82,6 +112,8 @@ export interface Project {
   sample?: boolean;
   /** Penyesuaian harga dasar khusus proyek (menimpa master). Masuk transaksi undo. */
   priceOv?: Record<string, number>;
+  /** Pin harga beku saat proyek dikunci (L41/L95). Bila terisi, effPrice memakai hargaEfektif snapshot di atas harga master hidup; proyek tanpa pin tetap mengikuti master. */
+  snapshotProyek?: SnapshotProyek;
   customResources?: Resource[];
   customAhsp?: Ahsp[];
   bbs?: BbsRow[];
@@ -130,6 +162,8 @@ export interface Resource {
   name: string;
   unit: string;
   price: number;
+  /** Metadata sumber pustaka (DTO N3); kosong untuk sumber proyek lama. */
+  source?: string;
 }
 
 export interface Ahsp {
@@ -137,6 +171,10 @@ export interface Ahsp {
   name: string;
   unit: string;
   comps: [string, number][];
+  /** Tarif internal AHSP (%) tersimpan (K1). Hidup hanya bila markup proyek 0; markup proyek >0 mematikannya tanpa menimpanya. Kosong = 0 (data lama). */
+  overhead?: number;
+  /** Bulatkan komponen ke 2 desimal sebelum tarif (K3, properti AHSP — bukan rounding proyek). Default false. */
+  roundComponents?: boolean;
 }
 
 export interface LogEntry {

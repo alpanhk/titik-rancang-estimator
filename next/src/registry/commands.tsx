@@ -1,17 +1,22 @@
 "use client";
 // COMMAND REGISTRY — satu definisi perintah untuk ribbon, palet perintah (Ctrl+K), pintasan keyboard dan menu.
 import {
-  ArrowDown, ArrowUp, BookOpen, Box, ChevronsDownUp, ChevronsUpDown, ClipboardPaste, Command as CmdIcon, Download, Eye, FilePlus2, FileSpreadsheet,
-  FolderOpen, IndentDecrease, IndentIncrease, LayoutGrid, LayoutTemplate, Link2, Locate, Lock, LocateFixed, Maximize2, PanelTop, Pencil, Play, Plus, Printer,
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, Box, ChevronsDownUp, ChevronsUpDown, ClipboardPaste, Command as CmdIcon, Download, ExternalLink, Eye, FilePlus2, FileSpreadsheet,
+  FolderOpen, IndentDecrease, IndentIncrease, LayoutGrid, LayoutTemplate, Link2, Locate, Lock, LocateFixed, Maximize2, MoreVertical, PanelTop, Pencil, Pin, Play, Plus, Printer,
   Redo2, RefreshCw, RotateCcw, RotateCw, Rows2, Save, Search, Trash2, Undo2, Upload, X, FolderTree, Layers, History, Columns3, Copy, ZoomIn, ZoomOut, FileDown, FileUp, Move, Rows3, Check, type LucideIcon,
 } from "lucide-react";
+import { isDesktop } from "@/adapters/desktop";
 import { fmt } from "@/core/format";
 import { freezePersist } from "@/core/store";
 import { SAMPLE_ID } from "@/data/sample";
 import * as M from "@/docking/model";
 import { PRESETS } from "@/docking/presets";
-import type { VolKind } from "@/domain/types";
-import { addAndEdit, commitEdit, deleteSelected, expandThroughLevel, gridHooks, indentSelected, moveSelected, selectedRowIds, setAllCollapsed, startEdit } from "@/panels/rabActions";
+import { summarizeVersionedSync, summarizeViaVersioned, type VersionedSummaryOutcome } from "@/adapters/compute";
+import type { Project, VolKind } from "@/domain/types";
+import { addAndEdit, commitEdit, deleteSelected, expandThroughLevel, gridHooks, indentSelected, moveSelected, selectedRowIds, setAllCollapsed, setGridSel, startEdit } from "@/panels/rabActions";
+import { PRINT_CSS, buildPrintCss, buildRabCsv, type RabCsvRow } from "@/panels/exportFiles";
+import { REPORT_BUILDERS, ctxOf60, reportIdOf } from "@/domain/reports";
+import { emitReportXlsx, emitReportsXlsx } from "@/domain/reports/xlsxEmit";
 
 export const cmdItem = (id: string): MenuItem => {
   const c = CMD.get(id);
@@ -19,10 +24,10 @@ export const cmdItem = (id: string): MenuItem => {
 };
 import { appStore, openDialog, toast, type MenuItem } from "@/state/app";
 import {
-  closeBimPanels, deleteWorkspace, getLayout, isCustomWs, layoutStore, openPanel, renameWorkspace, rescueFloats, resetWorkspace, restorePrevLayout,
+  autoHide, closeBimPanels, closeGroup, closePanel, cycleGroupTab, deleteWorkspace, floatPanel, focusAdjacentGroup, getLayout, hideTimelineIfOpen, isCustomWs, layoutStore, movePanel, openPanel, renameWorkspace, rescueFloats, resetWorkspace, restorePrevLayout,
   saveWorkspace, saveWorkspaceAs, switchWorkspace, toggleMaxPanel, togglePanel, wsName,
 } from "@/state/layout";
-import { closeProject, createProject, duplicateProject, duplicateRows, exportProjectFile, getComputed, getProject, linkSampleModel, moveToGroup, openProject, projectStore, redo, saveProjectNow, setVolRows, undo } from "@/state/project";
+import { closeProject, createProject, duplicateProject, duplicateRows, exportProjectFile, getComputed, getProject, hasSchedule, linkSampleModel, moveToGroup, openProject, openProjectDesktop, projectStore, redo, saveProjectDesktop, saveProjectNow, setVolRows, undo } from "@/state/project";
 import { getSel, getUi, isLocked, pkey, selectItem, setUi, toggleLock } from "@/state/ui";
 import { PANEL_MAP, PANELS } from "./meta";
 
@@ -56,12 +61,21 @@ export function newProjectDialog() {
     ],
     okLabel: "Buat Proyek",
     onOk: (v) => {
-      createProject(v.name, v.lokasi, v.tpl === "template");
-      switchWorkspace("estimasi");
+      const newId = createProject(v.name, v.lokasi, v.tpl === "template");
+      switchWorkspace("estimasi", { hasSchedule: false });
+      hideTimelineIfOpen();
       openPanel("doc.rab");
-      layoutStore.set({ ribbonTab: "beranda" });
+      layoutStore.set({ ribbonTab: "beranda", focus: "doc.rab" });
       appStore.set({ file: false });
-      toast("Proyek dibuat — mulai dengan Tambah Bab atau Tambah Pekerjaan");
+      const np = projectStore.get().projects[newId];
+      if (np?.items.length) {
+        const first = np.items[0].id;
+        selectItem(first, true);
+        setUi(pkey("col"), "name");
+        setGridSel({ boxes: [{ a: { id: first, col: "name" }, b: { id: first, col: "name" } }], active: { id: first, col: "name" } });
+      }
+      setTimeout(() => (document.querySelector(".rab-scroll") as HTMLElement | null)?.focus({ preventScroll: true }), 40);
+      toast("Proyek dibuat — fokus pada lembar RAB");
     },
   });
 }
@@ -90,12 +104,58 @@ export function saveAsDialog() {
     },
   });
 }
-function doSave() {
+function doSave(saveAs = false) {
   if (!hasProject()) return;
   commitEdit();
+  if (isDesktop()) {
+    void saveProjectDesktop({ saveAs }).then((r) => {
+      if (r.status === "ok") {
+        appStore.set({ msg: { text: r.message, t: Date.now() } });
+        toast(r.message);
+      } else if (r.status === "cancelled") {
+        appStore.set({ msg: { text: "Penyimpanan dibatalkan — tidak ada berkas yang diubah", t: Date.now() } });
+        toast("Penyimpanan dibatalkan");
+      } else if (r.status === "busy") {
+        toast(r.message);
+      } else {
+        appStore.set({ msg: { text: `GAGAL MENYIMPAN — ${r.message}`, t: Date.now() } });
+        toast(`Penyimpanan gagal: ${r.message}`);
+      }
+    });
+    return;
+  }
+  if (saveAs) {
+    if (exportProjectFile()) toast("Berkas .trnext.json diekspor — format simulasi, bukan .tre3");
+    else toast("Ekspor gagal: berkas tidak dapat dibuat/diunduh browser — coba lagi");
+    return;
+  }
   const r = saveProjectNow();
   appStore.set({ msg: { text: r.ok ? `Tersimpan — ${r.message}` : `GAGAL MENYIMPAN — ${r.message}`, t: Date.now() } });
   toast(r.ok ? "Proyek tersimpan dan diverifikasi" : `Penyimpanan gagal: ${r.message}`);
+}
+
+export function doOpenFile() {
+  if (isDesktop()) {
+    void openProjectDesktop().then((res) => {
+      if (res.cancelled) {
+        toast("Pembukaan berkas dibatalkan");
+        return;
+      }
+      toast(res.ok ? res.message : `Gagal membuka berkas: ${res.message}`);
+      if (res.ok) {
+        if (!hasSchedule(getProject())) hideTimelineIfOpen();
+        openPanel("doc.rab");
+      }
+    });
+    return;
+  }
+  (document.getElementById("tr-import-file") as HTMLInputElement | null)?.click();
+}
+
+export function openProjectSafe(id: string) {
+  openProject(id);
+  const p = projectStore.get().projects[id];
+  if (p && !hasSchedule(p)) hideTimelineIfOpen();
 }
 
 function moveToDialog() {
@@ -139,9 +199,15 @@ function resetSim() {
 
 export function wsMenu(): MenuItem[] {
   const s = layoutStore.get();
+  const sched = hasSchedule(getProject());
   return [
     { head: "Workspace bawaan" },
-    ...PRESETS.map((p): MenuItem => ({ label: `${p.name} — ${p.desc}`, checked: s.ws === p.id, run: () => switchWorkspace(p.id) })),
+    ...PRESETS.map((p, idx): MenuItem => ({
+      label: `${p.name} — ${p.desc}`,
+      keys: idx < 9 ? `Alt+Shift+${idx + 1}` : undefined,
+      checked: s.ws === p.id,
+      run: () => switchWorkspace(p.id, { hasSchedule: sched }),
+    })),
     ...(s.custom.length ? [{ head: "Workspace saya" } as MenuItem] : []),
     ...s.custom.map((c): MenuItem => ({ label: c.name, checked: s.ws === c.id, run: () => switchWorkspace(c.id) })),
     { sep: true },
@@ -166,15 +232,53 @@ export function panelsMenu(): MenuItem[] {
   return out;
 }
 
-function csvExport() {
+async function versionedForExport(p: Project): Promise<VersionedSummaryOutcome> {
+  return isDesktop() ? summarizeViaVersioned(p, { mode: "desktop" }) : summarizeVersionedSync(p);
+}
+function exportBlockMessage(out: VersionedSummaryOutcome, verb: string): string | null {
+  if (out.status === "unavailable" || out.status === "rejected" || out.status === "error") {
+    return `Keluaran final (${verb}) dibatalkan — mesin berversi belum memberi hasil: ${out.message}`;
+  }
+  if (out.status !== "ok") return `Keluaran final (${verb}) dibatalkan — mesin berversi belum selesai menghitung.`;
+  const errs = out.response.issues.filter((i) => i.sev === "error");
+  if (!errs.length) return null;
+  const head = errs.slice(0, 3).map((i) => `${i.id}: ${i.msg}`).join("; ");
+  return `Keluaran final (${verb}) diblokir — ${errs.length} galat data harus diperbaiki dulu (${head}${errs.length > 3 ? " …" : ""}). Draf tetap dapat disimpan.`;
+}
+async function csvExport() {
   try {
   const p = getProject();
   const c = getComputed();
   if (!p || !c) return;
-  const q = (s: string) => `"${s.replace(/"/g, '""')}"`;
-  const rows = [["No", "Uraian Pekerjaan", "Kode AHSP", "Satuan", "Volume", "Harga Satuan", "Jumlah Harga"].join(";")];
-  c.rows.forEach((r) => rows.push([q(r.type === "group" ? r.no : r.path), q(r.name), r.ahsp, r.unit, r.type === "item" ? fmt(r.volume, 2) : "", r.type === "item" ? fmt(r.price, 2) : "", fmt(r.total, 2)].join(";")));
-  const blob = new Blob(["\ufeff" + rows.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const lapType = getUi<string>("lap.type", "rab");
+  if (lapType !== "rab") {
+    // Dokumen60: perintah yang sama mengekspor laporan aktif (ID 01-60) sebagai .xlsx FORMULA AKTIF.
+    // Jenis rab mempertahankan CSV lama di bawah (regresi L96). Kebutuhan lama = paket 3 lembar (15/16/17).
+    const errs = c.issues.filter((i) => i.sev === "error");
+    if (errs.length) return toast(`Keluaran final (.xlsx) diblokir — ${errs.length} galat data harus diperbaiki dulu (${errs.slice(0, 3).map((i) => `${i.id}: ${i.msg}`).join("; ")}). Draf tetap dapat disimpan.`);
+    const effId = reportIdOf(lapType);
+    const ctx = ctxOf60(p, c);
+    const docs = (lapType === "need" ? ["15", "16", "17"] : [effId]).map((id) => REPORT_BUILDERS[id]?.(ctx)).filter((d) => !!d);
+    if (!docs.length) return toast("Builder laporan belum tersedia untuk jenis ini.");
+    const held = docs.flatMap((d) => d!.blockers);
+    if (held.length) return toast(`Keluaran final (.xlsx) ditahan — ${held.join(" ")}`);
+    const opts = { paper: getUi<string>("lap.paper", "A4"), orient: getUi<string>("lap.orient", "portrait") };
+    const bytes = docs.length > 1 ? emitReportsXlsx(docs, p, opts) : emitReportXlsx(docs[0]!, p, opts);
+    const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = lapType === "need" ? `Kebutuhan 15-17 - ${p.info.name}.xlsx` : `Laporan ${effId} ${docs[0]!.title} - ${p.info.name}.xlsx`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    return toast(lapType === "need" ? "Paket kebutuhan (15/16/17) diekspor ke .xlsx formula aktif" : `Laporan ${effId} diekspor ke .xlsx formula aktif`);
+  }
+  const out = await versionedForExport(p);
+  const block = exportBlockMessage(out, "CSV");
+  if (block) return toast(block);
+  if (out.status !== "ok") return;
+  const canon = new Map(out.response.rows.map((r) => [r.id, r]));
+  const rows: RabCsvRow[] = c.rows.map((r) => { const cr = canon.get(r.id); return [r.type === "group" ? r.no : r.path, r.name, r.ahsp, r.unit, r.type === "item" ? (cr?.qty ?? r.volume) : null, r.type === "item" ? (cr?.hsp ?? r.price) : null, cr?.amount ?? r.total]; });
+  const blob = new Blob([buildRabCsv(rows, out.summary)], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = `RAB - ${p.info.name}.csv`;
@@ -185,8 +289,13 @@ function csvExport() {
     toast("Ekspor CSV gagal — coba lagi atau gunakan Ekspor Proyek (JSON)");
   }
 }
-const PRINT_CSS = `body{font:11px 'Segoe UI',Arial,sans-serif;color:#111;margin:24px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:3px 6px;vertical-align:top}th{background:#eee}.num{text-align:right;white-space:nowrap}h1{font-size:15px;margin:0}h2{font-size:12px;margin:2px 0 10px;font-weight:400}.g0 td{font-weight:700;background:#f3f3f3}.g1 td{font-weight:600}.kop{display:flex;justify-content:space-between;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:10px}.meta{font-size:10px;color:#444}.paper{box-shadow:none!important;margin:0!important;width:auto!important;padding:0!important}tfoot td{font-weight:700}.sim{font-size:9px;color:#666;margin-top:10px}`;
-function printReport() {
+async function printReport() {
+  const bp = getProject();
+  if (bp) {
+    const out = await versionedForExport(bp);
+    const block = exportBlockMessage(out, "cetak/PDF");
+    if (block) return toast(block);
+  }
   const el = document.querySelector(".paper");
   if (!el) {
     openPanel("doc.laporan");
@@ -195,7 +304,8 @@ function printReport() {
   }
   const w = window.open("", "_blank", "width=920,height=1000");
   if (!w) return toast("Jendela cetak diblokir browser — izinkan pop-up untuk mencetak");
-  w.document.write(`<html><head><title>Laporan - Titik Rancang Estimator</title><style>${PRINT_CSS}</style></head><body>${el.outerHTML}</body></html>`);
+  const printCss = PRINT_CSS + buildPrintCss({ paper: getUi<string>("lap.paper", "A4"), orient: getUi<string>("lap.orient", "portrait"), widthMm: getUi<number>("lap.paperW", 210), heightMm: getUi<number>("lap.paperH", 297) });
+  w.document.write(`<html><head><title>Laporan - Titik Rancang Estimator</title><style>${printCss}</style></head><body>${el.outerHTML}</body></html>`);
   w.document.close();
   w.focus();
   setTimeout(() => w.print(), 250);
@@ -222,9 +332,10 @@ const tgl = (k: string, def = false) => () => setUi(k, !getUi(k, def));
 add(
   { id: "file.new", title: "Proyek Baru…", short: "Proyek Baru", icon: FilePlus2, keys: "Alt+N", cat: "Berkas", run: newProjectDialog, tip: "Buat proyek dan langsung masuk ke lembar RAB" },
   { id: "file.open", title: "Buka / Pilih Proyek…", short: "Buka", icon: FolderOpen, keys: "Ctrl+O", cat: "Berkas", run: () => appStore.set({ file: true }) },
-  { id: "file.save", title: "Simpan", icon: Save, keys: "Ctrl+S", cat: "Berkas", run: doSave, enabled: hasProject },
-  { id: "file.sample", title: "Buka Proyek Contoh", icon: FolderOpen, cat: "Berkas", run: () => openProject(SAMPLE_ID) },
-  { id: "file.empty", title: "Buka Proyek Kosong", icon: FolderOpen, cat: "Berkas", run: () => openProject("P-KOSONG"), enabled: () => !!projectStore.get().projects["P-KOSONG"] },
+  { id: "file.save", title: "Simpan", icon: Save, keys: "Ctrl+S", cat: "Berkas", run: () => doSave(false), enabled: hasProject },
+  { id: "file.saveAs", title: "Simpan Sebagai (.trnext.json)…", short: "Simpan Sebagai", icon: FileDown, keys: "Ctrl+Shift+S", cat: "Berkas", run: () => doSave(true), enabled: hasProject, tip: "Simpan salinan ke lokasi berkas baru (dialog OS di desktop, unduhan di browser)" },
+  { id: "file.sample", title: "Buka Proyek Contoh", icon: FolderOpen, cat: "Berkas", run: () => openProjectSafe(SAMPLE_ID) },
+  { id: "file.empty", title: "Buka Proyek Kosong", icon: FolderOpen, cat: "Berkas", run: () => openProjectSafe("P-KOSONG"), enabled: () => !!projectStore.get().projects["P-KOSONG"] },
   { id: "file.close", title: "Tutup Proyek", icon: X, cat: "Berkas", run: closeProject, enabled: hasProject },
   { id: "file.reset", title: "Reset Simulasi…", short: "Reset Simulasi", icon: RefreshCw, cat: "Berkas", run: resetSim, tip: "Kembalikan data contoh dan seluruh workspace ke kondisi awal" },
   { id: "edit.undo", title: "Urungkan", icon: Undo2, keys: "Ctrl+Z", cat: "Edit", run: () => { const l = undo(); if (l) toast(`Diurungkan: ${l}`); }, enabled: () => projectStore.get().undo.length > 0 },
@@ -244,7 +355,13 @@ add(
   { id: "rab.collapseAll", title: "Lipat Semua Bab", short: "Lipat Semua", icon: ChevronsDownUp, cat: "RAB", run: () => setAllCollapsed(true), enabled: hasProject },
   { id: "rab.goto", title: "Ke Baris Aktif", icon: LocateFixed, keys: "Ctrl+G", cat: "RAB", run: () => { const s = getSel(); if (s) { openPanel("doc.rab"); selectItem(s, true); } else toast("Belum ada baris aktif"); }, enabled: hasSel },
   { id: "rab.find", title: "Cari di RAB", short: "Cari", icon: Search, keys: "Ctrl+F", cat: "RAB", run: () => { openPanel("doc.rab"); setTimeout(() => (document.getElementById("rab-filter") as HTMLInputElement | null)?.focus(), 30); }, enabled: hasProject },
-  { id: "rab.paste", title: "Tempel dari Excel", short: "Tempel Excel", icon: ClipboardPaste, cat: "RAB", run: () => { openPanel("doc.rab"); toast("Salin baris di Excel (Uraian | Satuan | Volume | Harga), klik tabel RAB, lalu tekan Ctrl+V"); }, enabled: hasProject },
+  { id: "rab.paste", title: "Tempel dari Excel", short: "Tempel Excel", icon: ClipboardPaste, cat: "RAB", run: () => {
+    openPanel("doc.rab");
+    // Sengaja TIDAK membaca clipboard otomatis: tombol ini hanya membuka pratinjau.
+    // Baca clipboard terjadi hanya lewat tombol "Baca Clipboard" eksplisit di dalam
+    // pratinjau, input manual pada kotak tempel, atau Ctrl+V disengaja pada grid RAB.
+    appStore.set({ paste: { id: `manual-${Date.now().toString(36)}`, rows: [], nError: 0, nWarn: 0, nOk: 0, nEmpty: 0, notes: [] } });
+  }, enabled: hasProject, tip: "Buka pratinjau tempel Excel — clipboard dibaca hanya lewat tombol Baca Clipboard di dialog (atau Ctrl+V langsung pada tabel RAB)" },
   { id: "rab.rename", title: "Ubah Sel Aktif", short: "Ubah Sel", icon: Pencil, keys: "F2", cat: "RAB", run: () => { openPanel("doc.rab"); const s = getSel(); if (s) startEdit(s, getUi(pkey("col"), "name")); }, enabled: hasSel },
   { id: "vol.addRow", title: "Tambah Baris Volume", short: "Baris Volume", icon: Plus, cat: "Volume", run: () => addVolRow(), enabled: hasSel },
   { id: "ctx.lock", title: "Kunci Konteks Panel Aktif", short: "Kunci Konteks", icon: Lock, keys: "Alt+L", cat: "Tampilan", tip: "Panel aktif berhenti mengikuti pilihan — untuk membandingkan dua pekerjaan",
@@ -265,8 +382,8 @@ add(
   { id: "view.zoomIn", title: "Perbesar Lembar", short: "Perbesar", icon: ZoomIn, keys: "Ctrl+=", cat: "Tampilan", run: () => setUi("rab.zoom", Math.min(1.5, Math.round((getUi("rab.zoom", 1) + 0.1) * 10) / 10)), tip: "Perbesar tampilan tabel (Ctrl+roda juga jalan)" },
   { id: "view.zoomOut", title: "Perkecil Lembar", short: "Perkecil", icon: ZoomOut, keys: "Ctrl+-", cat: "Tampilan", run: () => setUi("rab.zoom", Math.max(0.75, Math.round((getUi("rab.zoom", 1) - 0.1) * 10) / 10)) },
   { id: "view.zoomReset", title: "Perbesaran 100%", short: "100%", icon: Check, keys: "Ctrl+0", cat: "Tampilan", run: () => setUi("rab.zoom", 1) },
-  { id: "file.export", title: "Ekspor Proyek (JSON simulasi)…", short: "Ekspor Proyek", icon: FileDown, cat: "Berkas", run: () => { if (exportProjectFile()) toast("Berkas .trnext.json diekspor — format simulasi, bukan .tre3"); else toast("Ekspor gagal: berkas tidak dapat dibuat/diunduh browser — coba lagi"); }, enabled: hasProject, tip: "Unduh salinan proyek sebagai JSON untuk impor ulang" },
-  { id: "file.import", title: "Impor Proyek (JSON simulasi)…", short: "Impor Proyek", icon: FileUp, cat: "Berkas", run: () => (document.getElementById("tr-import-file") as HTMLInputElement | null)?.click(), tip: "Buka berkas proyek hasil ekspor (.trnext.json); backup otomatis dibuat dan diverifikasi sebelum impor, hasilnya dilaporkan setelah impor" },
+  { id: "file.export", title: "Ekspor Proyek (JSON simulasi)…", short: "Ekspor Proyek", icon: FileDown, cat: "Berkas", run: () => { if (isDesktop()) { doSave(true); return; } if (exportProjectFile()) toast("Berkas .trnext.json diekspor — format simulasi, bukan .tre3"); else toast("Ekspor gagal: berkas tidak dapat dibuat/diunduh browser — coba lagi"); }, enabled: hasProject, tip: "Unduh salinan proyek sebagai JSON untuk impor ulang" },
+  { id: "file.import", title: "Buka / Impor Berkas (.trnext.json)…", short: "Buka Berkas", icon: FileUp, cat: "Berkas", run: doOpenFile, tip: "Buka berkas proyek .trnext.json dari disk (dialog OS di desktop, pemilih berkas di browser)" },
   { id: "file.duplicate", title: "Duplikasi Proyek", short: "Duplikasi Proyek", icon: Copy, cat: "Berkas", run: () => (duplicateProject() ? toast("Duplikasi proyek terbuka") : undefined), enabled: hasProject },
 );
 
@@ -299,7 +416,7 @@ add(
   { id: "lap.csv", title: "Ekspor RAB ke Excel (CSV)", short: "Ekspor Excel", icon: Download, cat: "Laporan", run: csvExport, enabled: hasProject },
 );
 // ---- Workspace & tampilan ----
-PRESETS.forEach((p) => add({ id: `ws.${p.id}`, title: `Workspace ${p.name}`, short: p.name, icon: LayoutGrid, cat: "Workspace", tip: p.desc, run: () => switchWorkspace(p.id), checked: () => layoutStore.get().ws === p.id }));
+PRESETS.forEach((p, idx) => add({ id: `ws.${p.id}`, title: `Workspace ${p.name}`, short: p.name, icon: LayoutGrid, keys: idx < 9 ? `Alt+Shift+${idx + 1}` : undefined, cat: "Workspace", tip: p.desc, run: () => switchWorkspace(p.id, { hasSchedule: hasSchedule(getProject()) }), checked: () => layoutStore.get().ws === p.id }));
 add(
   { id: "ws.menu", title: "Pilih Workspace", short: "Workspace", icon: LayoutGrid, cat: "Workspace", run: () => undefined, menu: wsMenu, tip: "Ganti susunan panel. Data proyek dan pilihan pekerjaan tidak berubah." },
   { id: "ws.saveAs", title: "Simpan Workspace Sebagai…", short: "Simpan Sebagai", icon: LayoutTemplate, cat: "Workspace", run: saveAsDialog },
@@ -315,8 +432,54 @@ add(
   { id: "view.panels", title: "Daftar Panel", short: "Panel", icon: FolderTree, cat: "Tampilan", run: () => undefined, menu: panelsMenu, tip: "Buka kembali panel yang tertutup", enabled: hasProject },
   { id: "view.max", title: "Maksimalkan / Restore Panel Aktif", short: "Maksimalkan", icon: Maximize2, keys: "Alt+Shift+Enter", cat: "Tampilan", run: () => toggleMaxPanel(layoutStore.get().focus), checked: () => !!getLayout()?.max, enabled: hasProject },
   { id: "view.ribbon", title: "Ciutkan / Tampilkan Ribbon", short: "Ciutkan Ribbon", icon: PanelTop, keys: "Ctrl+F1", cat: "Tampilan", run: () => layoutStore.set({ ribbonCollapsed: !layoutStore.get().ribbonCollapsed }), checked: () => layoutStore.get().ribbonCollapsed },
+  { id: "view.ribbonMode", title: "Ribbon Satu Baris (Ringkas)", short: "Ribbon Ringkas", icon: PanelTop, cat: "Tampilan", tip: "Beralih antara ribbon klasik bertumpuk (bawaan) dan ribbon satu baris ringkas", run: () => layoutStore.set({ ribbonCompact: !(layoutStore.get().ribbonCompact === true), ribbonCollapsed: false }), checked: () => layoutStore.get().ribbonCompact === true },
   { id: "view.palette", title: "Cari Perintah", short: "Cari Perintah", icon: CmdIcon, keys: "Ctrl+K", cat: "Tampilan", run: () => appStore.set({ palette: true }) },
   { id: "help.open", title: "Bantuan & Panduan", short: "Bantuan", icon: BookOpen, cat: "Bantuan", run: () => (hasProject() ? openPanel("doc.bantuan") : toast("Buka proyek terlebih dahulu")) },
+);
+
+// ---- Navigasi & docking panel lewat keyboard (N1) ----
+const activePanelId = () => layoutStore.get().focus ?? "doc.rab";
+const activeGroupOf = (pid: string) => M.groupOf(getLayout(), pid);
+const focusDomFor = (pid: string | null) => {
+  if (!pid) return;
+  setTimeout(() => {
+    const body = document.querySelector<HTMLElement>(`[data-panel="${pid}"]`);
+    const target = body?.querySelector<HTMLElement>(".rab-scroll, input, button, select, textarea, [tabindex='0']") ?? body;
+    target?.focus({ preventScroll: true });
+  }, 15);
+};
+add(
+  { id: "panel.menu", title: "Menu Panel Aktif (Pindahkan / Pisah / Gabung)", short: "Menu Panel", icon: MoreVertical, keys: "Alt+Shift+M", cat: "Panel · Docking", enabled: hasProject,
+    run: () => {
+      const f = activePanelId();
+      const btn = document.querySelector<HTMLElement>(`[data-panel="${f}"]`)?.closest(".grp")?.querySelector<HTMLButtonElement>("[data-act='menu']");
+      if (btn) btn.click();
+      else toast("Pilih panel terlebih dahulu");
+    } },
+  { id: "panel.float", title: "Lepas Panel Aktif Jadi Floating", short: "Float", icon: ExternalLink, keys: "Alt+Shift+F", cat: "Panel · Docking", enabled: hasProject,
+    run: () => { if (layoutStore.get().locked) return toast("Layout terkunci"); floatPanel(activePanelId()); } },
+  { id: "panel.autohide", title: "Auto-hide Panel Aktif ke Tepi", short: "Auto-hide", icon: Pin, keys: "Alt+Shift+H", cat: "Panel · Docking", enabled: hasProject,
+    run: () => { if (layoutStore.get().locked) return toast("Layout terkunci"); autoHide([activePanelId()]); } },
+  { id: "panel.close", title: "Tutup Panel Aktif", short: "Tutup Panel", icon: X, keys: "Alt+W", cat: "Panel · Docking", enabled: hasProject,
+    run: () => closePanel(activePanelId()) },
+  { id: "panel.closeGroup", title: "Tutup Kelompok Tab Aktif", short: "Tutup Kelompok", icon: X, cat: "Panel · Docking", enabled: hasProject,
+    run: () => { const g = activeGroupOf(activePanelId()); if (g) closeGroup(g.id); } },
+  { id: "panel.moveLeft", title: "Pindahkan Panel Aktif ke Kiri", icon: ArrowLeft, cat: "Panel · Docking", enabled: hasProject,
+    run: () => { if (layoutStore.get().locked) return toast("Layout terkunci"); movePanel(activePanelId(), { kind: "root", zone: "left" }); } },
+  { id: "panel.moveRight", title: "Pindahkan Panel Aktif ke Kanan", icon: ArrowRight, cat: "Panel · Docking", enabled: hasProject,
+    run: () => { if (layoutStore.get().locked) return toast("Layout terkunci"); movePanel(activePanelId(), { kind: "root", zone: "right" }); } },
+  { id: "panel.moveTop", title: "Pindahkan Panel Aktif ke Atas", icon: ArrowUp, cat: "Panel · Docking", enabled: hasProject,
+    run: () => { if (layoutStore.get().locked) return toast("Layout terkunci"); movePanel(activePanelId(), { kind: "root", zone: "top" }); } },
+  { id: "panel.moveBottom", title: "Pindahkan Panel Aktif ke Bawah", icon: ArrowDown, cat: "Panel · Docking", enabled: hasProject,
+    run: () => { if (layoutStore.get().locked) return toast("Layout terkunci"); movePanel(activePanelId(), { kind: "root", zone: "bottom" }); } },
+  { id: "panel.nextGroup", title: "Fokus ke Kelompok Panel Berikutnya", icon: LayoutGrid, keys: "F6", cat: "Panel · Docking", enabled: hasProject,
+    run: () => focusDomFor(focusAdjacentGroup(1)) },
+  { id: "panel.prevGroup", title: "Fokus ke Kelompok Panel Sebelumnya", icon: LayoutGrid, keys: "Shift+F6", cat: "Panel · Docking", enabled: hasProject,
+    run: () => focusDomFor(focusAdjacentGroup(-1)) },
+  { id: "panel.nextTab", title: "Tab Berikutnya di Kelompok Aktif", icon: ArrowRight, keys: "Ctrl+PageDown", cat: "Panel · Docking", enabled: hasProject,
+    run: () => focusDomFor(cycleGroupTab(1)) },
+  { id: "panel.prevTab", title: "Tab Sebelumnya di Kelompok Aktif", icon: ArrowLeft, keys: "Ctrl+PageUp", cat: "Panel · Docking", enabled: hasProject,
+    run: () => focusDomFor(cycleGroupTab(-1)) },
 );
 
 export const COMMANDS = list;

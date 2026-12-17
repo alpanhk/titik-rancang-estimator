@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Izin minimal jendela utama Titik Rancang Estimator NEXT (offline, tanpa jaringan, hanya 4 perintah IPC tahap N2).",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

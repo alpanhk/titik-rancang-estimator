@@ -3,7 +3,7 @@ use tr_estimator::{Project,engine,reports,export};
 use serde_json::{json,Value};
 use std::{path::PathBuf,process::Command};
 use tr_estimator::book;
-mod bim;mod catalog;mod prices;mod security;
+mod bim;mod catalog;mod prices;mod security;mod n2security;mod n2storage;
 type R=Result<Value,String>;
 fn state(p:Project,path:Option<String>)->R{
  let idx=tr_estimator::PriceIndex::new(&p);
@@ -81,6 +81,103 @@ fn export_file(p:Value,kind:String,draft_confirmed:Option<bool>)->R{
  match kind.as_str(){"xlsx"=>export::export(&p,&f),"ahsp"=>reports::pdf_ahsp(&p,&f),"pdf"=>reports::pdf(&p,&f),_=>return Err(format!("Jenis laporan tidak dikenal: {}. Ekspor dibatalkan.",kind))}.map_err(err)?;
  Ok(json!(f))
 }
+/// N5 Excel desktop (lot L61): ekspor .xlsx = export R17 salinan via crate
+/// next_xlsx, digerbang draf export_gate di atas. Path tujuan divalidasi
+/// keamanan (absolut, .xlsx); berkas yang sudah ada tidak pernah ditimpa.
+#[tauri::command]
+fn next_export_xlsx(project:Value,path:String,draft_confirmed:Option<bool>)->R{
+ let project:Project=serde_json::from_value(project).map_err(|e|e.to_string())?;
+ let dest=security::validate_project_path(&path,&["xlsx"])?;
+ let lap=next_xlsx::next_export_xlsx(&project,&dest,draft_confirmed)?;
+ Ok(serde_json::to_value(lap).map_err(|e|e.to_string())?)
+}
+/// N5 impor pratinjau: import::load R17 baca nilai tersimpan saja (rumus
+/// tidak dijalankan). Hanya ringkasan pratinjau yang kembali; proyek aktif
+/// tidak disentuh dan tidak ada berkas yang ditulis perintah ini.
+#[tauri::command]
+fn next_import_xlsx_preview(path:String)->R{
+ let src=security::validate_project_path(&path,&["xlsx"])?;
+ let prev=next_xlsx::next_import_xlsx_preview(&src)?;
+ Ok(serde_json::to_value(prev).map_err(|e|e.to_string())?)
+}
+/// N3 IPC (lot L92): hitung DTO L02 via crate next_compute L21. Batas ukuran
+/// shell sama dengan gerbang krate (§4, 8 MiB) diterapkan sebelum hitung;
+/// validasi DTO lanjutan tetap di krate dan dikembalikan sebagai JSON ok:false.
+const NEXT_COMPUTE_MAX_PAYLOAD:usize=8_388_608;
+#[tauri::command]
+fn next_compute(payload:Value)->R{
+ let text=serde_json::to_string(&payload).map_err(|e|e.to_string())?;
+ if text.len()>NEXT_COMPUTE_MAX_PAYLOAD{return Err(format!("PAYLOAD_TOO_LARGE: payload {} byte melebihi batas {NEXT_COMPUTE_MAX_PAYLOAD} byte.",text.len()));}
+ Ok(::next_compute::next_compute(&text))
+}
+/// Folder tujuan salinan migrasi: absolut, tanpa NUL/kontrol/spasi tepi/`..`;
+/// bila sudah ada wajib direktori (folder baru dibuat krate salin).
+fn validate_dest_dir(raw:&str)->std::result::Result<PathBuf,String>{
+ if raw.is_empty()||raw!=raw.trim()||raw.chars().any(|c|c=='\0'||c.is_control()){return Err("Folder tujuan tidak valid.".into());}
+ let p=std::path::Path::new(raw);
+ if !p.is_absolute(){return Err("Folder tujuan harus absolut.".into());}
+ if p.components().any(|c|matches!(c,std::path::Component::ParentDir)){return Err("Folder tujuan tidak boleh mengandung segmen '..'.".into());}
+ if p.exists()&&!p.is_dir(){return Err("Folder tujuan bukan direktori.".into());}
+ Ok(p.to_path_buf())
+}
+/// N4 IPC (lot L92): salin proyek Next JSON ke berkas BARU via crate
+/// next_migrate_copy L21 (sumber tak berubah, tujuan tak menimpa, loss-report).
+/// Path sumber divalidasi pola n2security (absolut, .json, tanpa `..`) dan
+/// ukurannya dibatasi MAX_PROJECT_BYTES n2storage sebelum baca penuh.
+#[tauri::command]
+fn next_migrate_copy(source_path:String,dest_dir:String)->R{
+ let src=n2security::validate_project_path(&source_path,n2security::ALLOWED_PROJECT_EXTS)?;
+ let dest=validate_dest_dir(&dest_dir)?;
+ let meta=std::fs::metadata(&src).map_err(|e|format!("Berkas sumber tidak dapat diakses: {e}"))?;
+ if !meta.is_file(){return Err("Sumber bukan berkas biasa.".into());}
+ if meta.len()>n2storage::MAX_PROJECT_BYTES as u64{return Err(format!("Ukuran berkas sumber melebihi batas maksimum ({} byte).",n2storage::MAX_PROJECT_BYTES));}
+ let out=::next_migrate_copy::migrate_copy(&src,&dest)?;
+ Ok(json!({"destPath":out.dest_path,"sourceSha256":out.source_sha256,"sourceSha256After":out.source_sha256_after,"sourceUnchanged":out.source_unchanged,"lossReport":out.loss_report}))
+}
+/// N2 IPC (lot L82): empat perintah shell NEXT — ping, baca/tulis JSON atomik
+/// (modul n2storage salinan teks N next/src-tauri), dan dialog berkas OS.
+/// Nama/shell ping=jujur "tr_studio"; adapter frontend (desktop.ts) hanya membaca field.
+#[derive(Debug,Clone,serde::Serialize)]
+#[serde(rename_all="camelCase")]
+struct NextPingResult{shell:&'static str,shell_version:&'static str,adapter_version:u32,schema_max:u64,platform:&'static str,offline:bool}
+#[derive(Debug,Clone,serde::Serialize)]
+#[serde(rename_all="camelCase")]
+struct NextPickResult{cancelled:bool,path:Option<String>}
+#[tauri::command]
+fn next_ping()->NextPingResult{
+ NextPingResult{shell:"tr_studio",shell_version:env!("CARGO_PKG_VERSION"),adapter_version:1,schema_max:n2storage::MAX_SCHEMA,platform:std::env::consts::OS,offline:true}
+}
+#[tauri::command]
+async fn next_project_read(path:String)->Result<n2storage::ReadResult,String>{
+ let valid=n2security::validate_project_path(&path,n2security::ALLOWED_PROJECT_EXTS)?;
+ tauri::async_runtime::spawn_blocking(move||n2storage::read_project_file(&valid)).await.map_err(|e|format!("Gagal menjalankan tugas baca berkas: {e}"))?
+}
+#[tauri::command]
+async fn next_project_write_atomic(path:String,content:String,expected_sha256:Option<String>)->Result<n2storage::WriteResult,String>{
+ let valid=n2security::validate_project_path(&path,n2security::ALLOWED_PROJECT_EXTS)?;
+ tauri::async_runtime::spawn_blocking(move||n2storage::write_project_file_atomic(&valid,&content,expected_sha256.as_deref())).await.map_err(|e|format!("Gagal menjalankan tugas tulis berkas: {e}"))?
+}
+#[tauri::command]
+async fn next_project_pick(app:tauri::AppHandle,mode:String,default_name:Option<String>)->Result<NextPickResult,String>{
+ if mode!="open"&&mode!="save"&&mode!="save_xlsx"{return Err("Mode dialog harus 'open', 'save', atau 'save_xlsx'.".into());}
+ // Dialog Excel dipisah dari dialog proyek: filter, nama bawaan, dan ekstensi
+ // .xlsx dikelola fungsi khusus n2security::sanitize_default_xlsx_file_name /
+ // ensure_save_xlsx_extension, agar ".xlsx" tidak pernah menjadi ".xlsx.trnext.json".
+ let is_xlsx=mode=="save_xlsx";
+ let file_name=if is_xlsx{n2security::sanitize_default_xlsx_file_name(default_name.as_deref())}else{n2security::sanitize_default_file_name(default_name.as_deref())};
+ // Ikat dialog berkas ke jendela utama: dialog yatim (rfd tanpa parent) merebut
+ // foreground sendiri dan lepas asosiasi aksesibilitasnya dari jendela aplikasi.
+ // Ini BUKAN pemaksaan fokus jendela aplikasi — aplikasi tidak memanggil
+ // set_focus/unminimize/show; dialog hanya muncul sebagai milik jendela ini
+ // saat pengguna sendiri yang memicu perintah buka/simpan.
+ let parent={use tauri::Manager;app.get_webview_window("main")};
+ tauri::async_runtime::spawn_blocking(move||{
+  let dialog=if is_xlsx{rfd::FileDialog::new().add_filter("Workbook Excel (*.xlsx)",&["xlsx"])}else{rfd::FileDialog::new().add_filter("Proyek Estimator NEXT (*.trnext.json; *.json)",&["json"])};
+  let dialog=match &parent{Some(w)=>dialog.set_parent(w),None=>dialog};
+  let picked=if mode=="save"{dialog.set_file_name(&file_name).save_file().map(n2security::ensure_save_extension)}else if is_xlsx{dialog.set_file_name(&file_name).save_file().map(n2security::ensure_save_xlsx_extension)}else{dialog.pick_file()};
+  match picked{Some(p)=>Ok(NextPickResult{cancelled:false,path:Some(p.to_string_lossy().into_owned())}),None=>Ok(NextPickResult{cancelled:true,path:None})}
+ }).await.map_err(|e|format!("Gagal membuka dialog berkas: {e}"))?
+}
 #[tauri::command]
 fn advanced(path:Option<String>,page:usize)->R{
  let exe=security::sibling_exe(&std::env::current_exe().map_err(|e|e.to_string())?,"tr_estimator.exe")?;
@@ -146,6 +243,7 @@ fn main(){tauri::Builder::default()
  use tauri::Manager;
  // Window13: jendela Windows wajib resize/maximize/restore/drag tepi natural.
  // tauri.conf.json sudah eksplisit; penegakan ulang di sini agar tidak bergantung pada default implisit.
+ // Sengaja TANPA set_focus/show/unminimize: fokus startup normal dipertahankan.
  if let Some(w)=app.get_webview_window("main"){
   let _=w.set_decorations(true);
   let _=w.set_resizable(true);
@@ -155,7 +253,7 @@ fn main(){tauri::Builder::default()
  }
  Ok(())
 })
-.invoke_handler(tauri::generate_handler![cost_preview,catalog::library,catalog::save_library,catalog::archive_master,catalog::catalog,catalog::from_master,catalog::register_master,catalog::import_master,catalog::fetch_master,catalog::apply_rates,prices::price_preview,load,pick,blank,save,export_file,advanced,print_book,action,revision,bim::snapshot,bim::revit_action,bim::revit_selection,bim::quick_groups,bim::quick_preview]).run(tauri::generate_context!()).expect("Studio");}
+.invoke_handler(tauri::generate_handler![cost_preview,catalog::library,catalog::save_library,catalog::archive_master,catalog::catalog,catalog::from_master,catalog::register_master,catalog::import_master,catalog::fetch_master,catalog::apply_rates,prices::price_preview,load,pick,blank,save,export_file,advanced,print_book,action,revision,bim::snapshot,bim::revit_action,bim::revit_selection,bim::quick_groups,bim::quick_preview,next_export_xlsx,next_import_xlsx_preview,next_ping,next_project_read,next_project_write_atomic,next_project_pick,next_compute,next_migrate_copy]).run(tauri::generate_context!()).expect("Studio");}
 #[cfg(test)]
 mod export_gate_tests{
  use super::*;
@@ -215,6 +313,112 @@ mod export_gate_tests{
   assert!(export_gate(&p,"xlsx",None).is_err());
   assert!(export_gate(&p,"xlsx",Some(true)).is_ok());
   assert!(export_gate(&p,"print",Some(true)).is_err());
+ }
+}
+#[cfg(test)]
+mod next_ipc_tests{
+ use super::*;
+ // DTO contoh L02 T01 (n3_contract.rs base): harga langsung 120.000 x 2,5,
+ // pajak 11%, rounding 1000 -> total 333.000.
+ fn t01_payload()->Value{
+  json!({
+   "schemaVersion":1,"projectId":"P-SINTETIS-01",
+   "info":{"name":"Uji","lokasi":"Sintetis","tahun":2026,"pemilik":"Sintetis","sumberHarga":"Sintetis-L02","acuan":""},
+   "master":{"id":"SYNTH-N3-2026","region":"Sintetis","period":"2026 (sintetis)","factorMetadata":1.0,
+    "resources":[{"code":"T01","name":"Sumber uji","unit":"unit","kind":"bahan","price":1000000,"source":"sintetis"}],
+    "analyses":[{"code":"AHSP-UJI","name":"AHSP uji","unit":"unit","overhead":0,"roundComponents":false,"group":"","source":"sintetis","components":[{"code":"T01","coef":1,"divisor":1}]}]},
+   "local":{"resources":[],"analyses":[]},"priceOv":{},
+   "project":{"name":"Uji","address":"Sintetis","owner":"Sintetis","period":"2026","overhead":0,"profit":0,"tax":11,"rounding":1000,"roundDown":true,"smkk":0,
+    "items":[{"id":"i1","level":1,"type":"item","code":"","name":"Pekerjaan uji","unit":"m2","analysis":"","price":120000,"priceSource":"Sintetis-L02","source":"","location":"","category":"","details":[],"readings":[],"overrideQty":2.5,"reason":"next-direct-qty"}]}
+  })
+ }
+ // DTO contoh L02 T02 (ahsp_dua_tarif): komponen 0,1 x 1.000.000 = 100.000/analisa.
+ fn t02_payload(oh:f64,profit:f64)->Value{
+  let mut r=t01_payload();
+  r["project"]["tax"]=json!(0);r["project"]["rounding"]=json!(0);
+  r["project"]["overhead"]=json!(oh);r["project"]["profit"]=json!(profit);
+  r["master"]["analyses"]=json!([
+   {"code":"A","name":"A","unit":"unit","overhead":15,"roundComponents":false,"group":"","source":"sintetis","components":[{"code":"T01","coef":0.1,"divisor":1}]},
+   {"code":"B","name":"B","unit":"unit","overhead":10,"roundComponents":false,"group":"","source":"sintetis","components":[{"code":"T01","coef":0.1,"divisor":1}]}
+  ]);
+  r["project"]["items"]=json!([
+   {"id":"i1","level":1,"type":"item","code":"","name":"A","unit":"m2","analysis":"A","price":0,"priceSource":"","source":"","location":"","category":"","details":[],"readings":[],"overrideQty":1,"reason":"t"},
+   {"id":"i2","level":1,"type":"item","code":"","name":"B","unit":"m2","analysis":"B","price":0,"priceSource":"","source":"","location":"","category":"","details":[],"readings":[],"overrideQty":1,"reason":"t"}
+  ]);
+  r
+ }
+ fn eqm(actual:&Value,key:&str,expect:f64){
+  let a=actual.get(key).and_then(Value::as_f64).unwrap_or_else(||panic!("medan {key} hilang: {actual}"));
+  assert!((a-expect).abs()<=0.01,"{key}: dapat {a}, harap {expect}");
+ }
+ #[test]
+ fn wiring_t01_harga_langsung_lewat_perintah(){
+  let r=next_compute(t01_payload()).expect("perintah next_compute harus ada");
+  assert_eq!(r["ok"],true,"resp: {r}");
+  eqm(&r,"direct",300_000.0);eqm(&r,"taxAmount",33_000.0);eqm(&r,"total",333_000.0);
+ }
+ #[test]
+ fn wiring_t02a_markup0_lewat_perintah(){
+  let r=next_compute(t02_payload(0.0,0.0)).expect("perintah next_compute harus ada");
+  assert_eq!(r["ok"],true,"resp: {r}");
+  eqm(&r,"direct",225_000.0);eqm(&r,"total",225_000.0);
+ }
+ #[test]
+ fn wiring_t02b_profit5_lewat_perintah(){
+  let r=next_compute(t02_payload(0.0,5.0)).expect("perintah next_compute harus ada");
+  eqm(&r,"direct",200_000.0);eqm(&r,"total",210_000.0);
+ }
+ #[test]
+ fn wiring_t02c_oh10_profit5_lewat_perintah(){
+  let r=next_compute(t02_payload(10.0,5.0)).expect("perintah next_compute harus ada");
+  eqm(&r,"direct",200_000.0);eqm(&r,"total",230_000.0);
+ }
+ #[test]
+ fn wiring_compute_payload_terlalu_besar_ditolak(){
+  let big=Value::String("x".repeat(8_388_609));
+  let e=next_compute(big).unwrap_err();
+  assert!(e.contains("PAYLOAD_TOO_LARGE"),"pesan wajib PAYLOAD_TOO_LARGE: {e}");
+ }
+ fn tmpdir(tag:&str)->PathBuf{
+  let d=std::env::temp_dir().join(format!("l92-{tag}-{}",std::process::id()));
+  let _=std::fs::remove_dir_all(&d);
+  std::fs::create_dir_all(&d).unwrap();d
+ }
+ #[test]
+ fn wiring_migrate_copy_berhasil_sumber_tak_berubah(){
+  let dir=tmpdir("ok");
+  let src=dir.join("Proyek.json");
+  std::fs::write(&src,"{\"items\":[]}").unwrap();
+  let dest=dir.join("salin");
+  let r=next_migrate_copy(src.to_string_lossy().into_owned(),dest.to_string_lossy().into_owned()).expect("perintah next_migrate_copy harus ada");
+  assert_eq!(r["sourceUnchanged"],true,"hasil: {r}");
+  assert_eq!(r["lossReport"]["status"],"LENGKAP","hasil: {r}");
+  assert!(dest.join("Proyek-COPY.json").is_file(),"salinan harus ada");
+  assert_eq!(std::fs::read_to_string(&src).unwrap(),"{\"items\":[]}");
+  // Salinan kedua ke folder sama tidak boleh menimpa berkas lama.
+  assert!(next_migrate_copy(src.to_string_lossy().into_owned(),dest.to_string_lossy().into_owned()).is_err());
+  let _=std::fs::remove_dir_all(&dir);
+ }
+ #[test]
+ fn wiring_migrate_path_jahat_ditolak(){
+  let dir=tmpdir("jahat");
+  let dest=dir.join("salin").to_string_lossy().into_owned();
+  assert!(next_migrate_copy("relatif.json".into(),dest.clone()).is_err());
+  assert!(next_migrate_copy(dir.join("jahat.exe").to_string_lossy().into_owned(),dest.clone()).is_err());
+  let src=dir.join("a.json");std::fs::write(&src,"{\"items\":[]}").unwrap();
+  assert!(next_migrate_copy(src.to_string_lossy().into_owned(),"relatif".into()).is_err());
+  let _=std::fs::remove_dir_all(&dir);
+ }
+ #[test]
+ fn wiring_migrate_sumber_terlalu_besar_ditolak(){
+  let dir=tmpdir("besar");
+  let src=dir.join("Besar.json");
+  {let f=std::fs::OpenOptions::new().write(true).create(true).open(&src).unwrap();
+   f.set_len((n2storage::MAX_PROJECT_BYTES+1) as u64).unwrap();}
+  let dest=dir.join("salin").to_string_lossy().into_owned();
+  let e=next_migrate_copy(src.to_string_lossy().into_owned(),dest).unwrap_err();
+  assert!(e.contains("Ukuran"),"pesan ukuran wajib: {e}");
+  let _=std::fs::remove_dir_all(&dir);
  }
 }
 

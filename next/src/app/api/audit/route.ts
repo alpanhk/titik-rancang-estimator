@@ -1,7 +1,8 @@
 // Audit API lokal — validasi proyek & perhitungan RAB di sisi server tanpa menulis berkas/database apa pun.
 // Aman untuk pemakaian lokal: hanya menerima host loopback, Content-Type JSON, ukuran & struktur terbatas,
 // kunci berbahaya (__proto__/constructor/prototype) ditolak, dan respons hanya berisi agregat (bukan proyek penuh).
-import { compute, summarize } from "@/domain/compute";
+import { computeCanonical } from "@/domain/n3canonical";
+import { AUDIT_ENGINE_LABEL, AUDIT_ENGINE_MODE, buildNextComputeRequest, summaryFromComputeSuccess } from "@/domain/nextRequest";
 import { projectHealth } from "@/domain/integration";
 import { VOL_KINDS } from "@/domain/volume";
 import type { Ahsp, BbsRow, Project, Resource, VolRow, WorkItem } from "@/domain/types";
@@ -49,7 +50,9 @@ export function GET(req: Request) {
       methods: ["GET", "POST"],
       loopbackOnly: true,
       limits: { maxBodyBytes: MAX_BODY_BYTES, maxItems: MAX_ITEMS, maxRowsPerItem: MAX_ROWS_PER_ITEM },
-      note: "POST meneruskan objek Project (JSON) dan mengembalikan ringkasan summarize() + projectHealth(). Tanpa database/penyimpanan.",
+      engine: AUDIT_ENGINE_MODE,
+      engineLabel: AUDIT_ENGINE_LABEL,
+      note: "POST meneruskan objek Project (JSON) dan mengembalikan ringkasan kanonis berversi (builder DTO + computeCanonical — jalur yang sama dengan total resmi UI) + projectHealth(). Tanpa database/penyimpanan.",
     },
     { headers: { "cache-control": "no-store" } },
   );
@@ -93,7 +96,11 @@ function validateProject(raw: unknown, errors: string[]): Project | null {
     luas: num(info, "luas", 0, 0, 100_000_000),
     lantai: num(info, "lantai", 0, 0, 10_000),
     ...(str(info.priceBookId, 64) ? { priceBookId: str(info.priceBookId, 64) as string } : {}),
+    ...(fin(info.rounding, 0, 1e15) !== null ? { rounding: fin(info.rounding, 0, 1e15) as number } : {}),
+    ...(typeof info.roundDown === "boolean" ? { roundDown: info.roundDown } : {}),
   };
+  if (info.rounding !== undefined && fin(info.rounding, 0, 1e15) === null) err("info.rounding harus angka 0–1e15.");
+  if (info.roundDown !== undefined && typeof info.roundDown !== "boolean") err("info.roundDown harus boolean.");
   if (info.name !== undefined && typeof info.name !== "string") err("info.name harus string.");
   if (info.priceBookId !== undefined && !infoOut.priceBookId) err("info.priceBookId harus string ≤64 karakter.");
 
@@ -123,7 +130,7 @@ function validateProject(raw: unknown, errors: string[]): Project | null {
       if (v === null) err(`${at}.${k} harus angka berhingga.`);
       return v ?? undefined;
     };
-    const optStr = (k: "unit" | "ahsp" | "code" | "loc" | "cat" | "priceExpr" | "qtyExpr", max: number): string | undefined => {
+    const optStr = (k: "unit" | "ahsp" | "code" | "loc" | "cat" | "priceExpr" | "qtyExpr" | "source", max: number): string | undefined => {
       if (it[k] === undefined) return undefined;
       const v = str(it[k], max);
       if (v === null) err(`${at}.${k} harus string ≤${max} karakter.`);
@@ -193,6 +200,7 @@ function validateProject(raw: unknown, errors: string[]): Project | null {
         vol,
         el,
         measure,
+        source: optStr("source", 500),
       });
   });
 
@@ -252,7 +260,9 @@ function validateProject(raw: unknown, errors: string[]): Project | null {
         const price = fin(r.price, -1e15, 1e15);
         const kind = r.kind === "upah" || r.kind === "bahan" || r.kind === "alat" ? r.kind : null;
         if (!rid || !name || !unit || price === null || !kind) return void err(`customResources[${i}] memerlukan id/name/unit/price/kind yang valid.`);
-        customResources.push({ id: rid, kind, name, unit, price });
+        const rsource = str(r.source, 500);
+        if (r.source !== undefined && rsource === null) return void err(`customResources[${i}].source harus string ≤500 karakter.`);
+        customResources.push({ id: rid, kind, name, unit, price, ...(rsource ? { source: rsource } : {}) });
       });
   }
   const customAhsp: Ahsp[] = [];
@@ -272,10 +282,55 @@ function validateProject(raw: unknown, errors: string[]): Project | null {
             err(`customAhsp[${i}].comps[${j}] harus [idSumberDaya, koefisienNumerik].`);
           else comps.push([c[0], c[1] as number]);
         });
-        customAhsp.push({ code, name, unit, comps });
+        const ovh = fin(a.overhead, 0, 1000);
+        if (a.overhead !== undefined && ovh === null) err(`customAhsp[${i}].overhead harus angka 0–1000.`);
+        if (a.roundComponents !== undefined && typeof a.roundComponents !== "boolean") err(`customAhsp[${i}].roundComponents harus boolean.`);
+        customAhsp.push({ code, name, unit, comps, ...(ovh !== null ? { overhead: ovh } : {}), ...(typeof a.roundComponents === "boolean" ? { roundComponents: a.roundComponents } : {}) });
       });
   }
   const priceOv = numRecord(raw.priceOv, "priceOv");
+
+  // Pin snapshot proyek (L41/L95): diteruskan apa adanya lewat daftar putih agar builder DTO
+  // memakai harga beku; bentuk rusak ditolak sebagai galat validasi, bukan dilepas diam-diam.
+  let snapshotProyek: Project["snapshotProyek"];
+  if (raw.snapshotProyek !== undefined) {
+    const sp = raw.snapshotProyek;
+    if (!isObj(sp) || hasDangerousKey(sp)) err("snapshotProyek harus objek tanpa kunci berbahaya.");
+    else {
+      const datasetId = str(sp.datasetId, 128);
+      const versiDatasetDipin = str(sp.versiDatasetDipin, 64);
+      const priceBookId = str(sp.priceBookId, 64);
+      const faktorSaatPin = fin(sp.faktorSaatPin, 1e-9, 1e9);
+      const schemaVersion = str(sp.schemaVersion, 64);
+      const dikunciPada = str(sp.dikunciPada, 64);
+      const hashSnapshot = str(sp.hashSnapshot, 64);
+      if (!datasetId || !versiDatasetDipin || !priceBookId || faktorSaatPin === null || !schemaVersion || !dikunciPada || !hashSnapshot || !/^[0-9a-f]{64}$/.test(hashSnapshot))
+        err("snapshotProyek memerlukan datasetId/versiDatasetDipin/priceBookId/faktorSaatPin/schemaVersion/dikunciPada/hashSnapshot(sha256 hex 64) yang valid.");
+      if (!Array.isArray(sp.hargaEfektif) || sp.hargaEfektif.length > MAX_ENTRIES) err("snapshotProyek.hargaEfektif harus array terbatas.");
+      else {
+        const hargaEfektif: NonNullable<Project["snapshotProyek"]>["hargaEfektif"] = [];
+        sp.hargaEfektif.forEach((e, j) => {
+          const at = `snapshotProyek.hargaEfektif[${j}]`;
+          if (!isObj(e) || hasDangerousKey(e)) return void err(`${at}: harus objek tanpa kunci berbahaya.`);
+          const resourceId = str(e.resourceId, 128);
+          const satuan = str(e.satuan, 64);
+          const hargaDasarSaatPin = fin(e.hargaDasarSaatPin, 0, 1e15);
+          const faktorPin = fin(e.faktorSaatPin, 1e-9, 1e9);
+          const hargaEfektifVal = fin(e.hargaEfektif, -1e15, 1e15);
+          const statusVerifikasiSaatPin = str(e.statusVerifikasiSaatPin, 64);
+          if (!resourceId || !satuan || hargaDasarSaatPin === null || faktorPin === null || hargaEfektifVal === null || !statusVerifikasiSaatPin)
+            return void err(`${at} memerlukan resourceId/satuan/hargaDasarSaatPin/faktorSaatPin/hargaEfektif/statusVerifikasiSaatPin yang valid.`);
+          hargaEfektif.push({
+            resourceId, satuan, hargaDasarSaatPin, faktorSaatPin: faktorPin, hargaEfektif: hargaEfektifVal, statusVerifikasiSaatPin,
+            datasetId: str(e.datasetId, 128) ?? datasetId ?? "",
+            versiDataset: str(e.versiDataset, 64) ?? versiDatasetDipin ?? "",
+          });
+        });
+        if (datasetId && versiDatasetDipin && priceBookId && faktorSaatPin !== null && schemaVersion && dikunciPada && hashSnapshot && errors.length === 0)
+          snapshotProyek = { datasetId, versiDatasetDipin, priceBookId, faktorSaatPin, schemaVersion, hargaEfektif, dikunciPada, hashSnapshot };
+      }
+    }
+  }
 
   let bbs: BbsRow[] | undefined;
   if (raw.bbs !== undefined) {
@@ -394,6 +449,7 @@ function validateProject(raw: unknown, errors: string[]): Project | null {
     act: numRecord(raw.act, "act"),
     hasModel: false,
     priceOv: Object.keys(priceOv).length ? priceOv : undefined,
+    snapshotProyek,
     customResources: customResources.length ? customResources : undefined,
     customAhsp: customAhsp.length ? customAhsp : undefined,
     bbs,
@@ -425,17 +481,27 @@ export async function POST(req: Request) {
   const errors: string[] = [];
   const project = validateProject(raw, errors);
   if (!project) return deny(400, "Proyek tidak valid.", { errors: errors.slice(0, MAX_ISSUES_SAMPLE), errorCount: errors.length });
-  const c = compute(project);
-  const s = summarize(project);
+  // Jalur versioned yang sama dengan total resmi UI (L95): builder DTO bersama +
+  // mesin kanonis atas DTO yang sama. Ringkasan audit tidak lagi memakai summarize legacy.
+  const { request, builderIssues } = buildNextComputeRequest(project);
+  const res = computeCanonical(request);
+  if (!res.ok) {
+    return deny(422, `${res.error.code}: ${res.error.message}`, { engine: AUDIT_ENGINE_MODE, engineLabel: AUDIT_ENGINE_LABEL });
+  }
+  const issues = [...builderIssues, ...res.issues];
+  const s = summaryFromComputeSuccess(project, res);
   const h = projectHealth(project);
   const counts = { error: 0, warn: 0, info: 0 };
-  for (const i of c.issues) counts[i.sev]++;
+  for (const i of issues) counts[i.sev]++;
   return Response.json(
     {
       ok: true,
+      engine: AUDIT_ENGINE_MODE,
+      engineLabel: AUDIT_ENGINE_LABEL,
+      schemaVersion: res.schemaVersion,
       projectId: project.id,
-      itemCount: c.nItems,
-      rowCount: c.rows.length,
+      itemCount: res.rows.filter((r) => r.type === "item").length,
+      rowCount: res.rows.length,
       summary: {
         a: s.a,
         x: s.x,
@@ -446,11 +512,14 @@ export async function POST(req: Request) {
         bulat: s.bulat,
         pembulatan: s.pembulatan,
         rap: s.rap,
+        direct: s.direct,
+        markupAmount: s.markupAmount,
+        totalBeforeRounding: s.totalBeforeRounding,
         taxableItems: s.taxableItems,
         nonTaxItems: s.nonTaxItems,
       },
       health: { errors: h.errors, warnings: h.warnings, items: h.items, critical: h.critical, deps: h.deps, cpi: h.cpi, spi: h.spi, complete: h.complete },
-      issues: { ...counts, sample: c.issues.slice(0, MAX_ISSUES_SAMPLE).map((i) => ({ sev: i.sev, msg: i.msg, itemId: i.id })) },
+      issues: { ...counts, sample: issues.slice(0, MAX_ISSUES_SAMPLE).map((i) => ({ sev: i.sev, code: i.code, msg: i.msg, itemId: i.id })) },
     },
     { headers: { "cache-control": "no-store" } },
   );

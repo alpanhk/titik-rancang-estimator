@@ -6,6 +6,7 @@ import { cls } from "@/core/cls";
 import { fmt, rp } from "@/core/format";
 import { usePersistScroll } from "@/core/store";
 import { activities, activityOf, ancestors, sCurve } from "@/domain/compute";
+import { openPanel } from "@/state/layout";
 import { mutate, setProgress, useComputed, useProject } from "@/state/project";
 import { getUi, pkey, selectItem, setUi, usePUi, useSel, useUi } from "@/state/ui";
 import { elSchedule } from "./bim";
@@ -219,6 +220,13 @@ export function KontrolDoc(_: PanelProps) {
   );
 }
 
+const K = ({ k, v, en, b }: { k: string; v: string; en: string; b?: boolean }) => (
+  <div className={cls("kcell", b && "b")} title={en}>
+    <span>{k}</span>
+    <b>{v}</b>
+  </div>
+);
+
 export function CostPanel({ panelId }: PanelProps) {
   const { p, c, row } = useCtxRow(panelId);
   if (!p || !c) return null;
@@ -228,12 +236,6 @@ export function CostPanel({ panelId }: PanelProps) {
   const a = act ?? summ;
   const pr = a?.prog ?? 0;
   const item = row?.type === "item";
-  const K = ({ k, v, en, b }: { k: string; v: string; en: string; b?: boolean }) => (
-    <div className={cls("kcell", b && "b")} title={en}>
-      <span>{k}</span>
-      <b>{v}</b>
-    </div>
-  );
   return (
     <div className="pan">
       <ContextBar panelId={panelId} row={row} extra={<SimTag />} />
@@ -284,8 +286,11 @@ export function TimelinePanel(_: PanelProps) {
   if (!acts.length)
     return (
       <div className="pan">
-        <Empty icon={ChartGantt} title="Timeline memerlukan jadwal">
-          Proyek ini belum dijadwalkan.
+        <Empty icon={ChartGantt} title="Timeline 4D memerlukan jadwal">
+          Proyek ini belum memiliki jadwal aktivitas. Buat jadwal dari struktur WBS RAB terlebih dahulu untuk mensimulasikan urutan konstruksi.
+          <button className="btn primary" onClick={() => openPanel("doc.jadwal")}>
+            <ChartGantt /> Buka Jadwal
+          </button>
         </Empty>
       </div>
     );

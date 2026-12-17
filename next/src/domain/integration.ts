@@ -60,20 +60,26 @@ export interface CpmResult { nodes:Map<string,CpmNode>; finish:number; errors:st
 export function criticalPath(p:Project):CpmResult {
   const leaves=activities(p).filter(a=>!a.summary);
   const ids=new Set(leaves.map(a=>a.id));
-  const deps=(p.schedule?.dependencies ?? []).filter(d=>ids.has(d.from)&&ids.has(d.to)&&d.from!==d.to);
+  const allDeps=p.schedule?.dependencies ?? [];
+  const selfDeps=allDeps.filter(d=>ids.has(d.from)&&ids.has(d.to)&&d.from===d.to);
+  const deps=allDeps.filter(d=>ids.has(d.from)&&ids.has(d.to)&&d.from!==d.to);
   const dur=new Map(leaves.map(a=>[a.id,Math.max(.01,a.end-a.start)]));
   const manual=new Map(leaves.map(a=>[a.id,a.start]));
   const errors:string[]=[];
+  // Aktivitas dalam siklus (termasuk dependensi diri) mempertahankan tanggal manual — ditepati di
+  // hitungan maju/mundur di bawah, bukan hanya pada pesan galat (perbaikan cacat F-04 lot L05/L70).
+  const cyclic=new Set<string>(selfDeps.map(d=>d.from));
+  if(selfDeps.length)errors.push("Dependensi diri membentuk siklus; aktivitas siklus mempertahankan tanggal manual.");
   // Topological sort; siklus dilaporkan, bukan menyebabkan loop tak berujung.
   const indeg=new Map(leaves.map(a=>[a.id,0])); const next=new Map<string,Dependency[]>();
   deps.forEach(d=>{indeg.set(d.to,(indeg.get(d.to)??0)+1);next.set(d.from,[...(next.get(d.from)??[]),d]);});
   const q=leaves.filter(a=>!indeg.get(a.id)).map(a=>a.id); const order:string[]=[];
   while(q.length){const id=q.shift()!;order.push(id);for(const d of next.get(id)??[]){indeg.set(d.to,(indeg.get(d.to)??0)-1);if(!indeg.get(d.to))q.push(d.to);}}
-  if(order.length<leaves.length){errors.push("Dependensi membentuk siklus; aktivitas siklus mempertahankan tanggal manual."); for(const a of leaves) if(!order.includes(a.id))order.push(a.id);}
+  if(order.length<leaves.length){errors.push("Dependensi membentuk siklus; aktivitas siklus mempertahankan tanggal manual."); for(const a of leaves) if(!order.includes(a.id)){cyclic.add(a.id);order.push(a.id);}}
   const es=new Map<string,number>(), ef=new Map<string,number>();
   for(const id of order){
     let start=manual.get(id)??0;
-    for(const d of deps.filter(x=>x.to===id)){
+    for(const d of cyclic.has(id)?[]:deps.filter(x=>x.to===id)){
       const pd=dur.get(d.from)??0, ps=es.get(d.from)??manual.get(d.from)??0, pf=ps+pd, td=dur.get(id)??0;
       const req=d.type==="FS"?pf+d.lag:d.type==="SS"?ps+d.lag:d.type==="FF"?pf+d.lag-td:ps+d.lag-td;
       start=Math.max(start,req);
@@ -84,7 +90,8 @@ export function criticalPath(p:Project):CpmResult {
   const lf=new Map(leaves.map(a=>[a.id,finish])), ls=new Map<string,number>();
   for(const id of [...order].reverse()){
     let end=lf.get(id)??finish; const td=dur.get(id)??0;
-    for(const d of deps.filter(x=>x.from===id)){
+    if(cyclic.has(id))end=ef.get(id)??(manual.get(id)??0)+td;
+    for(const d of cyclic.has(id)?[]:deps.filter(x=>x.from===id)){
       const succLs=ls.get(d.to)??((lf.get(d.to)??finish)-(dur.get(d.to)??0));
       const succLf=lf.get(d.to)??finish;
       const req=d.type==="FS"?succLs-d.lag:d.type==="SS"?succLs-d.lag+td:d.type==="FF"?succLf-d.lag:succLf-d.lag+td;
@@ -93,7 +100,7 @@ export function criticalPath(p:Project):CpmResult {
     lf.set(id,end);ls.set(id,end-td);
   }
   const nodes=new Map<string,CpmNode>();
-  for(const a of leaves){const fl=(ls.get(a.id)??0)-(es.get(a.id)??0);nodes.set(a.id,{id:a.id,dur:dur.get(a.id)??0,es:es.get(a.id)??a.start,ef:ef.get(a.id)??a.end,ls:ls.get(a.id)??a.start,lf:lf.get(a.id)??a.end,float:fl,critical:deps.length>0&&Math.abs(fl)<.001});}
+  for(const a of leaves){const fl=(ls.get(a.id)??0)-(es.get(a.id)??0);nodes.set(a.id,{id:a.id,dur:dur.get(a.id)??0,es:es.get(a.id)??a.start,ef:ef.get(a.id)??a.end,ls:ls.get(a.id)??a.start,lf:lf.get(a.id)??a.end,float:fl,critical:deps.length>0&&!cyclic.has(a.id)&&Math.abs(fl)<.001});}
   return {nodes,finish,errors,critical:[...nodes.values()].filter(x=>x.critical).map(x=>x.id)};
 }
 
@@ -140,7 +147,9 @@ export function cumulativeOpname(p:Project, week?:number) {
 export interface CashWeek {week:number;planned:number;actual:number;billing:number;payment:number;net:number;cumulative:number}
 export function cashFlow(p:Project):CashWeek[] {
   const leaves=activities(p).filter(a=>!a.summary);
-  const n=Math.max(1,Math.ceil(Math.max(p.info.durasi,...leaves.map(a=>a.end),...(p.commercial?.payments??[]).map(x=>x.week+1))));
+  // Horizon diperpanjang juga oleh minggu termin & biaya aktual: entri di luar horizon lama hilang
+  // senyap dari baris mana pun (cacat terbukti F-10 lot L05, dibuktikan uji N6-T10 lot L70).
+  const n=Math.max(1,Math.ceil(Math.max(p.info.durasi,...leaves.map(a=>a.end),...(p.commercial?.payments??[]).map(x=>x.week+1),...(p.commercial?.terms??[]).map(x=>x.week+1),...(p.commercial?.actualEntries??[]).map(x=>x.week+1))));
   let cumulative=0;
   return Array.from({length:n},(_,week)=>{
     const planned=leaves.reduce((s,a)=>{const ov=Math.max(0,Math.min(a.end,week+1)-Math.max(a.start,week));return s+a.row.totalDirect*ov/Math.max(.01,a.end-a.start);},0);

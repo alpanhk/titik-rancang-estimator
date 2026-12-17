@@ -2,28 +2,28 @@
 // APPLICATION SHELL — satu jendela utama: title bar, ribbon, area dock, status bar, serta overlay (menu, dialog, palet).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  Check, ChevronDown, CircleAlert, Copy, Crosshair, FilePlus2, FolderOpen, Info, LayoutGrid, Lock, Minus, RotateCcw, Search, ShieldCheck, Square, Table2, TriangleAlert, X,
+  Check, ChevronDown, CircleAlert, Clock, Copy, Crosshair, FilePlus2, FileUp, FolderOpen, Info, LayoutGrid, Lock, Minus, RotateCcw, Search, ShieldCheck, Square, Table2, TriangleAlert, X,
 } from "lucide-react";
+import { summarizeVersionedSync, useVersionedSummary } from "@/adapters/compute";
+import { baseName, isDesktop } from "@/adapters/desktop";
 import { cls } from "@/core/cls";
 import { fmtTime, rp } from "@/core/format";
-import { saveIndicator, usePersistState, useStore } from "@/core/store";
+import { saveIndicator, usePersistState, useStore, type DesktopSaveInfo, type SaveIndicatorResult, type SaveKind } from "@/core/store";
 import { SAMPLE_ID } from "@/data/sample";
 import { dockHooks, DockView } from "@/docking/DockView";
 import * as M from "@/docking/model";
 import { modelForProject } from "@/domain/bim";
-import { compute } from "@/domain/compute";
 import { LockBadge } from "@/panels/common";
 import type { EditDraft } from "@/panels/rabActions";
-import { CMD, COMMANDS, newProjectDialog, runCmd, wsMenu } from "@/registry/commands";
+import { CMD, COMMANDS, doOpenFile, newProjectDialog, openProjectSafe, runCmd, wsMenu } from "@/registry/commands";
 import { PANEL_MAP, PANELS } from "@/registry/meta";
 import { renderPanel } from "@/registry/panels";
-import { appStore, closeMenu, openDialog, openMenu, type DialogSpec, type MenuItem } from "@/state/app";
-import { getLayout, layoutStore, openPanel, resetWorkspace, useLayout, wsName } from "@/state/layout";
+import { appStore, closeMenu, openDialog, openMenu, toast, type DialogSpec, type MenuItem } from "@/state/app";
+import { getLayout, hideTimelineIfOpen, layoutStore, openPanel, resetWorkspace, useLayout, wsName } from "@/state/layout";
 import { PasteReview } from "@/panels/PasteReview";
 import { FindReplace } from "@/panels/FindReplace";
-import { closeProject, deleteProject, getComputed, importProjectFile, openProject, projectStore, saveProjectNow, useComputed, useProject } from "@/state/project";
+import { closeProject, deleteProject, getComputed, getProject, hasSchedule, importProjectFile, projectStore, useComputed, useDesktopSave, useProject } from "@/state/project";
 import { loadBenchProject, runBench } from "@/state/project";
-import { summarize } from "@/domain/compute";
 import { isLocked, selectItem, toggleLock, usePUi, useSel } from "@/state/ui";
 import { Ribbon } from "./Ribbon";
 
@@ -38,16 +38,43 @@ const below = (el: Element) => {
 const KEYMAP = new Map(COMMANDS.filter((c) => c.keys).map((c) => [c.keys as string, c]));
 const NATIVE_IN_FIELD = new Set(["Ctrl+Z", "Ctrl+Y", "Ctrl+A", "Ctrl+C", "Ctrl+V", "Ctrl+X", "Ctrl+Delete", "Ctrl+F"]);
 
+function SaveIcon({ kind }: { kind: SaveKind }) {
+  if (kind === "saved") return <Check aria-hidden />;
+  if (kind === "failed") return <CircleAlert aria-hidden />;
+  if (kind === "auto" || kind === "saving") return <Clock aria-hidden />;
+  return <TriangleAlert aria-hidden />;
+}
+
+function onSaveIndicatorClick(ind: SaveIndicatorResult) {
+  if (ind.kind === "failed") {
+    const desk = isDesktop();
+    openDialog({
+      title: "Penyimpanan Gagal",
+      message: ind.title,
+      danger: true,
+      okLabel: desk ? "Simpan Sebagai…" : "Ekspor JSON Cadangan",
+      onOk: () => runCmd(desk ? "file.saveAs" : "file.export"),
+    });
+    return;
+  }
+  if (ind.kind === "saved") {
+    toast(ind.title);
+    return;
+  }
+  runCmd("file.save");
+}
+
 function projectMenu(): MenuItem[] {
   const s = projectStore.get();
   return [
     { head: "Proyek" },
     ...s.order.map((id): MenuItem => {
       const p = s.projects[id];
-      return { label: `${p.info.name}${p.sample ? "  (contoh)" : ""}`, checked: id === s.activeId, run: () => openProject(id) };
+      return { label: `${p.info.name}${p.sample ? "  (contoh)" : ""}`, checked: id === s.activeId, run: () => openProjectSafe(id) };
     }),
     { sep: true },
     { label: "Proyek baru…", icon: FilePlus2, keys: "Alt+N", run: newProjectDialog },
+    { label: "Buka berkas (.trnext.json)…", icon: FileUp, run: doOpenFile },
     { label: "Kelola proyek…", icon: FolderOpen, run: () => appStore.set({ file: true }) },
   ];
 }
@@ -75,16 +102,32 @@ function TitleBar() {
   }, []);
   const dirty = p ? (ps.dirty[p.id] ?? 0) : 0;
   const persist = usePersistState(projectStore);
-  const ind = saveIndicator(dirty, persist, p && ps.savedAt[p.id] ? fmtTime(ps.savedAt[p.id]) : null);
+  const deskEntry = useDesktopSave(p?.id ?? null);
+  const desk = isDesktop();
+  const deskPath = p ? (deskEntry?.path ?? ps.filePaths?.[p.id]) : undefined;
+  const deskInfo: DesktopSaveInfo | null = desk
+    ? {
+        status: deskEntry?.status ?? (deskPath && dirty === 0 ? "ok" : "idle"),
+        path: deskPath,
+        fileName: deskPath ? baseName(deskPath) : undefined,
+        atLabel: deskEntry?.at ? fmtTime(deskEntry.at) : p && ps.savedAt[p.id] ? fmtTime(ps.savedAt[p.id]) : undefined,
+        rev: deskEntry?.rev,
+        sha256: deskEntry?.sha256,
+        error: deskEntry?.error,
+      }
+    : null;
+  const ind = saveIndicator(dirty, persist, p && ps.savedAt[p.id] ? fmtTime(ps.savedAt[p.id]) : null, deskInfo);
   const closeMsg =
-    persist.status === "failed"
-      ? `Penyimpanan browser terakhir GAGAL${persist.error ? ` (${persist.error})` : ""}.${dirty > 0 ? ` Ada ${dirty} perubahan yang belum ditandai tersimpan.` : ""} Perubahan belum tentu aman di penyimpanan lokal — ekspor JSON dulu sebagai cadangan sebelum menutup bila perlu.`
-      : persist.status === "ok"
-        ? `Ada ${dirty} perubahan yang belum ditandai tersimpan. Perubahan tetap aman di penyimpanan lokal dan akan muncul lagi saat proyek dibuka.`
-        : `Ada perubahan yang belum tertulis terverifikasi ke penyimpanan lokal${dirty > 0 ? ` (${dirty} perubahan belum ditandai tersimpan)` : ""}. Penulisan draf masih berjalan; perubahan yang belum tertulis dapat hilang bila tab ditutup paksa.`;
+    ind.tone === "err"
+      ? `Penyimpanan terakhir GAGAL${deskEntry?.error ?? persist.error ? ` (${deskEntry?.error ?? persist.error})` : ""}.${dirty > 0 ? ` Ada ${dirty} perubahan yang belum tersimpan.` : ""} Simpan ulang atau ekspor cadangan sebelum menutup proyek.`
+      : desk
+        ? `Ada ${dirty} perubahan yang belum ditulis ke berkas .trnext.json di disk. Draf sementara tetap tersimpan di profil lokal aplikasi dan akan muncul lagi saat proyek dibuka.`
+        : persist.status === "ok"
+          ? `Ada ${dirty} perubahan yang belum ditandai tersimpan. Perubahan tetap aman di penyimpanan lokal dan akan muncul lagi saat proyek dibuka.`
+          : `Ada perubahan yang belum tertulis terverifikasi ke penyimpanan lokal${dirty > 0 ? ` (${dirty} perubahan belum ditandai tersimpan)` : ""}. Penulisan draf masih berjalan; perubahan yang belum tertulis dapat hilang bila tab ditutup paksa.`;
   return (
     <div className="titlebar">
-      <div className="brand" title="Titik Rancang Estimator NEXT — prototipe Putaran 1">
+      <div className="brand" title="Titik Rancang Estimator NEXT — Workspace Estimasi RAB & AHSP">
         <span className="dot" />
         <b>TITIK RANCANG</b>
         <span className="sub">Estimator NEXT</span>
@@ -97,12 +140,14 @@ function TitleBar() {
       </div>
       <button className="tb-proj" data-act="project-menu" title="Proyek aktif — klik untuk berpindah proyek atau membuat proyek baru" onClick={(e) => openMenu(below(e.currentTarget), projectMenu())}>
         <span>{p ? p.info.name : "Belum ada proyek terbuka"}</span>
+        {p?.sample && <em className="tb-badge">CONTOH</em>}
         <ChevronDown />
       </button>
       {p && (
-        <span className={cls("tb-state", ind.tone !== "ok" && "dirty")} title={ind.title}>
-          {ind.label}
-        </span>
+        <button type="button" className={cls("tb-state", ind.tone, ind.tone !== "ok" && "dirty")} data-save-kind={ind.kind} title={ind.title} onClick={() => onSaveIndicatorClick(ind)}>
+          <SaveIcon kind={ind.kind} />
+          <span>{ind.short}</span>
+        </button>
       )}
       <button className="tb-search" data-act="palette" title="Cari perintah, panel atau pekerjaan (Ctrl+K atau Alt+Q)" onClick={() => appStore.set({ palette: true })}>
         <Search />
@@ -116,19 +161,23 @@ function TitleBar() {
         <ChevronDown />
       </button>
       <div className="winctl">
-        <button disabled title="Minimize — ditangani jendela Windows pada versi desktop (tidak tersedia di simulasi browser)">
-          <Minus />
-        </button>
-        <button
-          title={fs ? "Restore (keluar layar penuh)" : "Maximize (layar penuh)"}
-          onClick={() => {
-            if (document.fullscreenElement) void document.exitFullscreen();
-            else void document.documentElement.requestFullscreen().catch(() => undefined);
-          }}
-        >
-          {fs ? <Copy /> : <Square />}
-        </button>
-        <button className="close" title="Tutup proyek (kembali ke daftar proyek)" onClick={() => (p ? (dirty > 0 || persist.status !== "ok" ? openDialog({ title: "Tutup Proyek", message: closeMsg, okLabel: "Tutup Proyek", onOk: closeProject }) : closeProject()) : undefined)}>
+        {!desk && (
+          <>
+            <button disabled title="Minimize — ditangani jendela Windows pada versi desktop (tidak tersedia di simulasi browser)">
+              <Minus />
+            </button>
+            <button
+              title={fs ? "Restore (keluar layar penuh)" : "Maximize (layar penuh)"}
+              onClick={() => {
+                if (document.fullscreenElement) void document.exitFullscreen();
+                else void document.documentElement.requestFullscreen().catch(() => undefined);
+              }}
+            >
+              {fs ? <Copy /> : <Square />}
+            </button>
+          </>
+        )}
+        <button className="close" title="Tutup proyek (kembali ke daftar proyek)" onClick={() => (p ? (dirty > 0 || ind.tone === "err" || persist.status !== "ok" ? openDialog({ title: "Tutup Proyek", message: closeMsg, okLabel: "Tutup Proyek", onOk: closeProject }) : closeProject()) : undefined)}>
           <X />
         </button>
       </div>
@@ -145,21 +194,38 @@ function StatusBar() {
   const locked = useStore(layoutStore, (s) => s.locked);
   const layout = useLayout();
   const [edit] = usePUi<EditDraft | null>("edit", null);
+  const persist = usePersistState(projectStore);
+  const deskEntry = useDesktopSave(p?.id ?? null);
+  const ver = useVersionedSummary(p);
   if (!p || !c) return <div className="statusbar"><span className="sb">Belum ada proyek terbuka</span><span className="grow" />{msg && <span className="sb msg">{msg.text}</span>}<span className="grow" /><span className="sb">Titik Rancang Estimator NEXT</span></div>;
   const dirty = ps.dirty[p.id] ?? 0;
-  const persist = usePersistState(projectStore);
-  const ind = saveIndicator(dirty, persist, ps.savedAt[p.id] ? fmtTime(ps.savedAt[p.id]) : null);
+  const desk = isDesktop();
+  const deskPath = deskEntry?.path ?? ps.filePaths?.[p.id];
+  const deskInfo: DesktopSaveInfo | null = desk
+    ? {
+        status: deskEntry?.status ?? (deskPath && dirty === 0 ? "ok" : "idle"),
+        path: deskPath,
+        fileName: deskPath ? baseName(deskPath) : undefined,
+        atLabel: deskEntry?.at ? fmtTime(deskEntry.at) : ps.savedAt[p.id] ? fmtTime(ps.savedAt[p.id]) : undefined,
+        rev: deskEntry?.rev,
+        sha256: deskEntry?.sha256,
+        error: deskEntry?.error,
+      }
+    : null;
+  const ind = saveIndicator(dirty, persist, ps.savedAt[p.id] ? fmtTime(ps.savedAt[p.id]) : null, deskInfo);
   const row = sel ? c.byId.get(sel) : null;
   const nE = c.issues.filter((i) => i.sev === "error").length;
   const nW = c.issues.filter((i) => i.sev === "warn").length;
   const bimOpen = M.openPanels(layout).some((id) => PANEL_MAP.get(id)?.bim);
   const isMax = !!layout.max || layout.floats.some((f) => f.max);
-  const sum = summarize(p);
+  const sum = ver.status === "ok" ? ver.summary : null;
+  const verMsg = ver.status === "rejected" || ver.status === "unavailable" || ver.status === "error" ? ver.message : "";
   return (
     <div className="statusbar">
-      <span className={cls("sb", ind.tone !== "ok" && "warn")} data-sb="save" title={ind.title}>
-        {ind.label}
-      </span>
+      <button type="button" className={cls("sb link save-ind", ind.tone)} data-sb="save" data-save-kind={ind.kind} title={ind.title} onClick={() => onSaveIndicatorClick(ind)}>
+        <SaveIcon kind={ind.kind} />
+        <span>{ind.label}</span>
+      </button>
       {row && (
         <button className="sb link grow-s" data-sb="active" title="Pekerjaan aktif — klik untuk menuju barisnya di RAB (Ctrl+G)" onClick={() => runCmd("rab.goto")}>
           <Crosshair />
@@ -177,7 +243,19 @@ function StatusBar() {
           Model: {p.hasModel ? `simulasi · ${modelForProject(p).length} elemen` : "tidak ditautkan"}
         </span>
       )}
-      {edit && <span className="sb draft">Draf sel belum dikonfirmasi</span>}
+      {edit && (
+        <button
+          className={cls("sb link draft", edit.error && "err")}
+          title={edit.error ? `Draf bermasalah: ${edit.error} — klik untuk menuju sel` : "Draf sel belum dikonfirmasi — klik untuk kembali ke sel"}
+          onClick={() => {
+            openPanel("doc.rab");
+            selectItem(edit.id, true);
+            setTimeout(() => (document.querySelector(".cell-ed") as HTMLElement | null)?.focus({ preventScroll: true }), 20);
+          }}
+        >
+          {edit.error ? `Draf galat: ${edit.error}` : "Draf sel belum dikonfirmasi"}
+        </button>
+      )}
       <span className="grow" />
       {msg && (
         <span className="sb msg" title={msg.text}>
@@ -195,12 +273,23 @@ function StatusBar() {
           Panel dimaksimalkan — klik untuk restore
         </button>
       )}
-      <span className="sb opt" data-sb="rap" title="Biaya langsung (dasar RAP)">
-        RAP <b>Rp {rp(sum.rap)}</b>
+      <span className="sb" data-sb="engine" title={ver.modeLabel}>
+        {ver.modeLabel}
       </span>
-      <span className="sb total" data-sb="total" title={`Jumlah sebelum pajak Rp ${rp(sum.a)} · DPP Rp ${rp(sum.dpp)} · PPN ${sum.ppnRate}% Rp ${rp(sum.pajak)}`}>
-        Total akhir <b>Rp {rp(sum.totalAkhir)}</b>
-      </span>
+      {sum ? (
+        <>
+          <span className="sb opt" data-sb="rap" title="Biaya langsung kanonis (dasar RAP) via mesin berversi">
+            RAP <b>Rp {rp(sum.rap)}</b>
+          </span>
+          <span className="sb total" data-sb="total" title={`Jumlah sebelum pajak Rp ${rp(sum.a)} · DPP Rp ${rp(sum.dpp)} · PPN ${sum.ppnRate}% Rp ${rp(sum.pajak)}`}>
+            Total akhir <b>Rp {rp(sum.totalAkhir)}</b>
+          </span>
+        </>
+      ) : (
+        <span className="sb err" data-sb="total-unavailable" title={ver.status === "loading" ? "Menghitung via invoke next_compute…" : verMsg}>
+          {ver.status === "loading" ? "Menghitung…" : ver.status === "rejected" ? `Total ditolak (${verMsg.split(":")[0]})` : "Total: mesin desktop belum tersedia"}
+        </span>
+      )}
     </div>
   );
 }
@@ -216,13 +305,40 @@ function ContextMenu() {
   }, [m]);
   useEffect(() => {
     if (!m) return;
+    const prev = document.activeElement as HTMLElement | null;
+    const node = ref.current;
+    let viaEsc = false;
+    const items = () => Array.from(node?.querySelectorAll<HTMLButtonElement>(".mi:not(:disabled)") ?? []);
     const down = (e: PointerEvent) => {
       if (!ref.current?.contains(e.target as Node)) closeMenu();
     };
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
+        e.stopPropagation();
+        viaEsc = true;
         closeMenu();
+        return;
+      }
+      const list = items();
+      if (!list.length) return;
+      const cur = list.indexOf(document.activeElement as HTMLButtonElement);
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        e.stopPropagation();
+        list[(cur + 1 + list.length) % list.length].focus();
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        e.stopPropagation();
+        list[(cur <= 0 ? list.length : cur) - 1].focus();
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        e.stopPropagation();
+        list[0].focus();
+      } else if (e.key === "End") {
+        e.preventDefault();
+        e.stopPropagation();
+        list[list.length - 1].focus();
       }
     };
     const any = () => closeMenu();
@@ -235,14 +351,15 @@ function ContextMenu() {
       window.removeEventListener("keydown", key, true);
       window.removeEventListener("resize", any);
       window.removeEventListener("blur", any);
+      if (viaEsc && prev && prev.isConnected && !node?.contains(prev)) prev.focus({ preventScroll: true });
     };
   }, [m]);
   if (!m) return null;
   return (
-    <div ref={ref} className="ctx-menu" style={{ left: pos?.x ?? m.x, top: pos?.y ?? m.y, visibility: pos ? "visible" : "hidden" }}>
+    <div ref={ref} role="menu" className="ctx-menu" style={{ left: pos?.x ?? m.x, top: pos?.y ?? m.y, visibility: pos ? "visible" : "hidden" }}>
       {m.items.map((it, i) =>
         it.sep ? (
-          <div key={i} className="mi-sep" />
+          <div key={i} role="separator" className="mi-sep" />
         ) : it.head ? (
           <div key={i} className="mi-head">
             {it.head}
@@ -250,6 +367,7 @@ function ContextMenu() {
         ) : (
           <button
             key={i}
+            role="menuitem"
             className={cls("mi", it.danger && "danger")}
             disabled={it.disabled}
             onClick={() => {
@@ -269,11 +387,43 @@ function ContextMenu() {
 
 function DialogInner({ d }: { d: DialogSpec }) {
   const [vals, setVals] = useState<Record<string, string>>(() => Object.fromEntries((d.fields ?? []).map((f) => [f.key, f.value])));
+  const formRef = useRef<HTMLFormElement>(null);
   const close = () => appStore.set({ dialog: null });
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    formRef.current?.querySelector<HTMLElement>("input:not(:disabled), [data-act='dlg-ok']")?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+      } else if (e.key === "Tab" && formRef.current) {
+        const focusables = Array.from(formRef.current.querySelectorAll<HTMLElement>("input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled), [tabindex]:not([tabindex='-1'])"));
+        if (!focusables.length) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      if (prev && prev.isConnected) setTimeout(() => { if (document.activeElement === document.body) prev.focus({ preventScroll: true }); }, 0);
+    };
+  }, []);
   return (
     <div className="dlg-back" onPointerDown={(e) => e.target === e.currentTarget && close()}>
       <form
+        ref={formRef}
         className="dlg"
+        role="dialog"
+        aria-modal="true"
         onSubmit={(e) => {
           e.preventDefault();
           close();
@@ -286,7 +436,7 @@ function DialogInner({ d }: { d: DialogSpec }) {
       >
         <div className="dlg-h">{d.title}</div>
         {d.message && <p>{d.message}</p>}
-        {d.fields?.map((f, i) => (
+        {d.fields?.map((f) => (
           <label key={f.key}>
             <span>{f.label}</span>
             {f.options ? (
@@ -298,7 +448,7 @@ function DialogInner({ d }: { d: DialogSpec }) {
                 ))}
               </select>
             ) : (
-              <input autoFocus={i === 0} data-field={f.key} value={vals[f.key]} placeholder={f.placeholder} onChange={(e) => setVals({ ...vals, [f.key]: e.target.value })} />
+              <input data-field={f.key} value={vals[f.key]} placeholder={f.placeholder} onChange={(e) => setVals({ ...vals, [f.key]: e.target.value })} />
             )}
           </label>
         ))}
@@ -306,7 +456,7 @@ function DialogInner({ d }: { d: DialogSpec }) {
           <button type="button" className="btn" onClick={close}>
             Batal
           </button>
-          <button type="submit" className={cls("btn primary", d.danger && "danger")} data-act="dlg-ok" autoFocus={!d.fields?.length}>
+          <button type="submit" className={cls("btn primary", d.danger && "danger")} data-act="dlg-ok">
             {d.okLabel ?? "OK"}
           </button>
         </div>
@@ -327,15 +477,49 @@ interface PalItem {
   icon: typeof Table2;
   run: () => void;
 }
+const PALETTE_PINNED = [
+  "rab.addItem", "rab.addBab", "rab.paste", "file.save", "rab.find", "view.findReplace",
+  "edit.undo", "open:tool.ahsp", "open:tool.vol", "open:tool.db", "open:tool.valid",
+  "file.new", "ws.estimasi", "ws.bim",
+];
 function PaletteInner() {
   const [q, setQ] = useState("");
   const [idx, setIdx] = useState(0);
+  const palRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const close = () => appStore.set({ palette: false });
+  const viaEsc = useRef(false);
+  const close = (esc = false) => { viaEsc.current = esc; appStore.set({ palette: false }); };
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    inputRef.current?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(true); }
+      else if (e.key === "Tab" && palRef.current) {
+        const focusables = Array.from(palRef.current.querySelectorAll<HTMLElement>("input:not(:disabled), button:not(:disabled), [tabindex]:not([tabindex='-1'])"));
+        if (!focusables.length) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      if (viaEsc.current && prev && prev.isConnected) setTimeout(() => prev.focus({ preventScroll: true }), 0);
+    };
+  }, []);
   const items = useMemo(() => {
     const ql = q.trim().toLowerCase();
-    const out: PalItem[] = COMMANDS.filter((c) => !c.menu && (!c.enabled || c.enabled()) && (!ql || c.title.toLowerCase().includes(ql) || c.cat.toLowerCase().includes(ql) || (c.short ?? "").toLowerCase().includes(ql)))
-      .slice(0, ql ? 40 : 14)
+    const eligible = COMMANDS.filter((c) => !c.menu && (!c.enabled || c.enabled()));
+    const picked = ql
+      ? eligible.filter((c) => c.title.toLowerCase().includes(ql) || c.cat.toLowerCase().includes(ql) || (c.short ?? "").toLowerCase().includes(ql)).slice(0, 40)
+      : [
+          ...PALETTE_PINNED.map((id) => eligible.find((c) => c.id === id)).filter((c): c is (typeof eligible)[number] => !!c),
+          ...eligible.filter((c) => !PALETTE_PINNED.includes(c.id) && c.id !== "file.reset"),
+        ].slice(0, 14);
+    const out: PalItem[] = picked
       .map((c) => ({ key: c.id, title: c.title, sub: c.cat, keys: c.keys, icon: c.icon, run: c.run }));
     const c = getComputed();
     if (c && ql.length >= 2)
@@ -367,11 +551,11 @@ function PaletteInner() {
   };
   return (
     <div className="dlg-back top" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="palette">
+      <div ref={palRef} className="palette" role="dialog" aria-modal="true" aria-label="Palet perintah">
         <div className="pal-in">
           <Search />
           <input
-            autoFocus
+            ref={inputRef}
             value={q}
             placeholder="Ketik nama perintah, panel, workspace, atau uraian pekerjaan…"
             onChange={(e) => {
@@ -380,7 +564,7 @@ function PaletteInner() {
             }}
             onKeyDown={(e) => {
               e.stopPropagation();
-              if (e.key === "Escape") close();
+              if (e.key === "Escape") close(true);
               else if (e.key === "ArrowDown") {
                 e.preventDefault();
                 setIdx(Math.min(items.length - 1, cur + 1));
@@ -422,20 +606,22 @@ function ProjectList({ onPick }: { onPick?: () => void }) {
       {ps.order.map((id) => {
         const p = ps.projects[id];
         if (!p) return null;
-        const c = compute(p);
+        const nItems = p.items.filter((i) => i.type === "item").length;
+        const ver = isDesktop() ? null : summarizeVersionedSync(p);
+        const totalTxt = ver?.status === "ok" ? `Rp ${rp(ver.summary.totalAkhir)}` : isDesktop() ? "via next_compute (desktop)" : "total tidak tersedia";
         return (
           <div key={id} className={cls("pitem", id === ps.activeId && "on")}>
             <button
               className="pmain"
               data-project={id}
               onClick={() => {
-                openProject(id);
+                openProjectSafe(id);
                 onPick?.();
               }}
             >
               <b>{p.info.name}</b>
               <span>
-                {c.nItems} pekerjaan · Rp {rp(c.total)} {p.sample ? "· proyek contoh" : ""} {p.info.lokasi ? `· ${p.info.lokasi}` : ""}
+                {nItems} pekerjaan · {totalTxt} {p.sample ? "· proyek contoh" : ""} {p.info.lokasi ? `· ${p.info.lokasi}` : ""}
               </span>
             </button>
             {!p.sample && id !== "P-KOSONG" && (
@@ -450,15 +636,36 @@ function ProjectList({ onPick }: { onPick?: () => void }) {
   );
 }
 
-const FILE_CMDS = ["file.new", "file.duplicate", "file.save", "file.export", "file.import", "file.close", "-", "lap.csv", "lap.print", "-", "help.open", "file.reset"];
+const FILE_CMDS = ["file.new", "file.duplicate", "file.save", "file.saveAs", "file.import", "file.export", "file.close", "-", "lap.csv", "lap.print", "-", "help.open", "file.reset"];
 function FileMenu() {
   const open = useStore(appStore, (s) => s.file);
   useStore(projectStore, (s) => s.activeId);
-  if (!open) return null;
+  const ref = useRef<HTMLDivElement>(null);
   const close = () => appStore.set({ file: false });
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.activeElement as HTMLElement | null;
+    const node = ref.current;
+    let viaEsc = false;
+    const btns = () => Array.from(node?.querySelectorAll<HTMLButtonElement>(".mi:not(:disabled)") ?? []);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); viaEsc = true; close(); return; }
+      const list = btns();
+      if (!list.length) return;
+      const cur = list.indexOf(document.activeElement as HTMLButtonElement);
+      if (e.key === "ArrowDown") { e.preventDefault(); list[(cur + 1 + list.length) % list.length].focus(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); list[(cur <= 0 ? list.length : cur) - 1].focus(); }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      if (viaEsc && prev && prev.isConnected) setTimeout(() => prev.focus({ preventScroll: true }), 0);
+    };
+  }, [open]);
+  if (!open) return null;
   return (
     <div className="dlg-back file" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="filemenu">
+      <div ref={ref} className="filemenu" role="dialog" aria-modal="true" aria-label="Menu Berkas">
         <div className="fm-col">
           <div className="fm-h">Berkas</div>
           {FILE_CMDS.map((id, i) => {
@@ -485,9 +692,13 @@ function FileMenu() {
           })}
         </div>
         <div className="fm-col wide">
-          <div className="fm-h">Proyek di browser ini</div>
+          <div className="fm-h">{isDesktop() ? "Daftar proyek (sesi & profil lokal)" : "Proyek di browser ini"}</div>
           <ProjectList onPick={close} />
-          <div className="muted small">Proyek tersimpan lokal di browser ini (localStorage) — periksa indikator simpan; bila gagal/kuota penuh, gunakan Ekspor Proyek (JSON) sebagai cadangan berkas offline dan Impor Proyek untuk memulihkannya. Pada versi desktop, proyek berupa berkas di disk.</div>
+          <div className="muted small">
+            {isDesktop()
+              ? "Mode desktop offline: tekan Ctrl+S untuk menulis berkas .trnext.json secara atomik (tulis sementara sefolder, sinkronisasi disk, lalu verifikasi baca-balik SHA-256). Format ini masih skema simulasi 6 — belum .tre3 produksi (tahap N4)."
+              : "Proyek tersimpan lokal di browser ini (localStorage) — periksa indikator simpan; bila gagal/kuota penuh, gunakan Ekspor Proyek (JSON) sebagai cadangan berkas offline dan Impor Proyek untuk memulihkannya. Pada versi desktop, proyek disimpan sebagai berkas .trnext.json di disk."}
+          </div>
         </div>
       </div>
     </div>
@@ -508,10 +719,13 @@ function StartScreen() {
             <button className="btn primary big" data-act="start-new" onClick={newProjectDialog}>
               <FilePlus2 /> Proyek Baru…
             </button>
-            <button className="btn big" onClick={() => openProject(SAMPLE_ID)}>
+            <button className="btn big" data-act="start-open-file" onClick={doOpenFile}>
+              <FileUp /> Buka berkas (.trnext.json)…
+            </button>
+            <button className="btn big" onClick={() => openProjectSafe(SAMPLE_ID)}>
               <FolderOpen /> Buka proyek contoh
             </button>
-            <button className="btn big" onClick={() => openProject("P-KOSONG")}>
+            <button className="btn big" onClick={() => openProjectSafe("P-KOSONG")}>
               <Table2 /> Buka proyek kosong
             </button>
             <p className="muted small">Proyek baru langsung dibuka pada lembar RAB. Model BIM tidak wajib.</p>
@@ -545,43 +759,23 @@ function EmptyDock() {
   );
 }
 
-function HintBar() {
-  return (
-    <div className="hintbar">
-      <Info />
-      <span>
-        <b>Proyek contoh</b> terbuka pada workspace Estimasi. Klik sebuah pekerjaan — <b>Detail AHSP</b> dan <b>Rincian Volume</b> di bawah ikut berganti. Seret tab untuk menata panel; Navigator, Database dan Properties tersimpan di tepi kiri/kanan.
-      </span>
-      <button data-act="hint-new" onClick={newProjectDialog}>
-        Proyek baru
-      </button>
-      <button onClick={() => openProject("P-KOSONG")}>Coba proyek kosong</button>
-      <button onClick={() => openPanel("doc.bantuan")}>Panduan</button>
-      <button className="x" title="Tutup petunjuk ini" onClick={() => layoutStore.set({ hint: false })}>
-        <X />
-      </button>
-    </div>
-  );
-}
-
 export default function AppShell() {
   const p = useProject();
-  const hint = useStore(layoutStore, (s) => s.hint);
-  const wsId = useStore(layoutStore, (s) => s.ws);
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       const st = appStore.get();
-      if (st.dialog || st.palette) return;
+      if (st.dialog || st.palette || st.paste || st.findReplace || st.menu) return;
       const parts: string[] = [];
       if (e.ctrlKey || e.metaKey) parts.push("Ctrl");
       if (e.altKey) parts.push("Alt");
       if (e.shiftKey) parts.push("Shift");
-      const k = e.key.length === 1 ? e.key.toUpperCase() : e.key;
+      const k = /^Digit[1-9]$/.test(e.code) ? e.code.slice(5) : e.key.length === 1 ? e.key.toUpperCase() : e.key;
       if (k === "Control" || k === "Alt" || k === "Shift" || k === "Meta") return;
       const combo = [...parts, k].join("+");
       if (k === "Escape") {
         if (st.file) appStore.set({ file: false });
+        else if (layoutStore.get().flyout) layoutStore.set({ flyout: null });
         return;
       }
       if (combo === "Alt+Q") {
@@ -652,9 +846,11 @@ export default function AppShell() {
       input.value = "";
       if (!f) return;
       const res = await importProjectFile(f);
-      const { toast } = await import("@/state/app");
       toast(res.ok ? res.message : `Impor gagal: ${res.message}`);
-      if (res.ok) openPanel("doc.rab");
+      if (res.ok) {
+        if (!hasSchedule(getProject())) hideTimelineIfOpen();
+        openPanel("doc.rab");
+      }
     };
     input.addEventListener("change", on);
     return () => input.removeEventListener("change", on);
@@ -664,7 +860,6 @@ export default function AppShell() {
     <div className="app" onContextMenu={(e) => !(e.target as HTMLElement).closest("input, textarea") && e.preventDefault()}>
       <TitleBar />
       <Ribbon />
-      {p && hint && p.sample && wsId === "estimasi" && <HintBar />}
       <div className="work">{p ? <DockView render={renderPanel} empty={<EmptyDock />} /> : <StartScreen />}</div>
       <StatusBar />
       <FileMenu />

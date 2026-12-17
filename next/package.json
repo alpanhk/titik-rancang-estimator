@@ -8,7 +8,9 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test:domain": "node tools/run-domain-tests.mjs",
-    "bundle:demo": "node tools/bundle-demo.mjs"
+    "test:desktop": "node --test tests/desktop-contract.test.mjs",
+    "bundle:demo": "node tools/bundle-demo.mjs",
+    "bundle:desktop": "node tools/bundle-demo.mjs --split --out-dir dist-desktop"
   },
   "dependencies": {
     "lucide-react": "^1.92.0",

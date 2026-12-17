@@ -252,12 +252,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok("T03", tot.includes("12.100.000"), `redo 2: ${tot}`);
   });
 
-  // ---------- TES 04 — paste 20 baris, satu transaksi undo ----------
+  // ---------- TES 04 — paste 20 baris lewat pratinjau wajib, satu transaksi undo ----------
   await run("T04", async () => {
     await newProject("Uji Paste 20 Baris");
     await gridFocus();
     const rows = Array.from({ length: 20 }, (_, i) => `Uraian Paste ${i + 1}\tm²\t2,5\t120000`).join("\n");
     await pasteText(rows);
+    await page.waitForSelector(".paste-body");
+    const pvRows = await page.locator(".paste-body tbody tr").count();
+    ok("T04", pvRows === 20, `pratinjau tempel menampilkan 20 baris: ${pvRows}`);
+    const pvTotal = await page.locator("[data-paste-total]").innerText();
+    ok("T04", pvTotal.includes("6.000.000"), `pratinjau menghitung total 6.000.000: ${pvTotal}`);
+    ok("T04", (await footer()).includes("0 pekerjaan"), "tidak ada baris masuk sebelum klik Terapkan");
+    await page.locator('[data-act="paste-apply"]').click();
+    await sleep(250);
     let foot = await footer();
     ok("T04", foot.includes("20 pekerjaan"), "20 pekerjaan ditempel");
     ok("T04", foot.includes("6.000.000"), `20 × 2,5 × 120.000 = 6.000.000: ${foot}`);
@@ -549,7 +557,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.click('[data-act="project-menu"]');
     await page.locator(".ctx-menu .mi", { hasText: "Pembangunan Gedung" }).first().click();
     await sleep(450);
-    await page.locator(".titlebar").click({position:{x:300,y:10}});
+    await page.keyboard.press("Escape");
+    await sleep(100);
+    const projLabel = await page.locator('[data-act="project-menu"]').innerText();
+    ok("T11", projLabel.includes("Pembangunan Gedung"), `proyek contoh aktif sebelum buka palet (${projLabel.trim()})`);
     await page.click('[data-act="palette"]');
     await page.fill(".palette input", "BIM Quantity");
     await sleep(150);

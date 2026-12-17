@@ -1,7 +1,7 @@
 "use client";
 // Cari & ganti (Ctrl+H). Satu transaksi undo, bekerja lintas seluruh proyek dan melaporkan jumlah penggantian.
-import { useState } from "react";
-import { Search, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Search } from "lucide-react";
 import { useStore } from "@/core/store";
 import { appStore, toast } from "@/state/app";
 import { getProject, mutate } from "@/state/project";
@@ -23,6 +23,32 @@ function FindReplaceInner() {
   const [field, setField] = useState<"all" | "name" | "unit" | "ahsp" | "code" | "loc" | "cat">("all");
   const [caseSensitive, setCaseSensitive] = useState(false);
   const close = () => appStore.set({ findReplace: false });
+  const prevFocus = useRef<HTMLElement | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    prevFocus.current = document.activeElement as HTMLElement | null;
+    formRef.current?.querySelector<HTMLInputElement>('[data-field="find"]')?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+      } else if (e.key === "Tab" && formRef.current) {
+        const focusables = Array.from(formRef.current.querySelectorAll<HTMLElement>("input:not(:disabled), select:not(:disabled), button:not(:disabled)"));
+        if (!focusables.length) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      const prev = prevFocus.current;
+      if (prev && prev.isConnected) setTimeout(() => prev.focus({ preventScroll: true }), 0);
+    };
+  }, []);
   const count = () => {
     if (!pr || !find) return 0;
     const needle = caseSensitive ? find : find.toLowerCase();
@@ -89,7 +115,10 @@ function FindReplaceInner() {
   return (
     <div className="dlg-back" onPointerDown={(e) => e.target === e.currentTarget && close()}>
       <form
+        ref={formRef}
         className="dlg"
+        role="dialog"
+        aria-modal="true"
         onKeyDown={(e) => e.stopPropagation()}
         onSubmit={(e) => {
           e.preventDefault();
@@ -99,15 +128,15 @@ function FindReplaceInner() {
         <div className="dlg-h">Cari &amp; Ganti</div>
         <label>
           <span>Cari</span>
-          <input data-field="find" autoFocus value={find} placeholder="teks yang dicari…" onChange={(e) => setFind(e.target.value)} />
+          <input data-field="find" value={find} placeholder="teks yang dicari…" onChange={(e) => setFind(e.target.value)} />
         </label>
         <label>
           <span>Ganti dengan</span>
           <input data-field="replace" value={replace} placeholder="pengganti…" onChange={(e) => setReplace(e.target.value)} />
         </label>
         <div className="find-opts">
-          <label className="chk">
-            <span style={{ width: 92 }}>Pada kolom</span>
+          <label className="find-col">
+            <span>Pada kolom</span>
             <select data-field="field" value={field} onChange={(e) => setField(e.target.value as typeof field)}>
               <option value="all">Semua</option>
               <option value="name">Uraian</option>
@@ -118,8 +147,8 @@ function FindReplaceInner() {
               <option value="cat">Kategori</option>
             </select>
           </label>
-          <label className="chk">
-            <input type="checkbox" data-field="case" checked={caseSensitive} onChange={(e) => setCaseSensitive(e.target.checked)} /> peka kapital
+          <label className="chk find-case">
+            <input type="checkbox" data-field="case" checked={caseSensitive} onChange={(e) => setCaseSensitive(e.target.checked)} /> Peka kapital
           </label>
         </div>
         <p className="muted small">{find ? `${matches} baris cocok. Pergantian berlaku ke seluruh proyek dan menjadi satu transaksi undo.` : ""}</p>

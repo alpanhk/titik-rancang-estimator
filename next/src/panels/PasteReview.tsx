@@ -1,14 +1,16 @@
 "use client";
-// Pratinjau impor tempelan Excel (P0-01). Tidak ada perubahan data sebelum pengguna menekan tombol terapkan.
-import { useState } from "react";
-import { CircleAlert, CircleCheck, CircleSlash, TriangleAlert, X } from "lucide-react";
+// Pratinjau impor tempelan Excel (P0-01 / N1). Tidak ada perubahan data sebelum pengguna menekan tombol terapkan.
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CircleAlert, CircleCheck, CircleSlash, ClipboardPaste, TriangleAlert, X } from "lucide-react";
 import { cls } from "@/core/cls";
+import { rp } from "@/core/format";
 import { useStore } from "@/core/store";
-import { appStore, toast } from "@/state/app";
+import { ahspCalc, compute, ohpPct } from "@/domain/compute";
+import { appStore } from "@/state/app";
+import { getProject } from "@/state/project";
 import { getSel } from "@/state/ui";
-import { parseNumeric } from "@/domain/formula";
-import { applyPasteRows } from "./rabActions";
-import type { PasteAnalysis, PasteRow } from "./gridIO";
+import { analyzePaste, applyPasteRows } from "./rabActions";
+import { recheckPasteRow, type PasteAnalysis, type PasteRow } from "./gridIO";
 
 function StatusIcon({ s }: { s: PasteRow["status"] }) {
   if (s === "ok") return <CircleCheck className="ok" />;
@@ -19,141 +21,298 @@ function StatusIcon({ s }: { s: PasteRow["status"] }) {
 
 export function PasteReview() {
   const a = useStore(appStore, (s) => s.paste);
-  const [rows, setRows] = useState<PasteRow[]>([]);
-  const close = () => appStore.set({ paste: null });
-  // Reset baris lokal untuk SETIAP analisis baru, berdasarkan identitas objek analisisnya
-  // (bukan jumlah baris/hitungan status). Dengan begitu paste yang dibatalkan — atau paste
-  // berbeda yang kebetulan jumlah/statusnya sama — tidak pernah memakai baris lama:
-  // rows selalu disalin ulang dari analisis yang sedang ditampilkan, dan dibersihkan
-  // saat dialog ditutup (a === null).
-  const [seen, setSeen] = useState<PasteAnalysis | null>(null);
-  if (a !== seen) {
-    setSeen(a);
-    setRows(a ? a.rows.map((r) => ({ ...r })) : []);
-  }
   if (!a) return null;
+  // key per analisis: analisis baru = remount bersih (tanpa setState saat render / render ganda).
+  return <PasteReviewInner key={a.id} analysis={a} />;
+}
+
+function PasteReviewInner({ analysis: a }: { analysis: PasteAnalysis }) {
+  const [rows, setRows] = useState<PasteRow[]>(() => a.rows.map((r) => ({ ...r })));
+  const [rawInput, setRawInput] = useState("");
+  const [clipMsg, setClipMsg] = useState<string | null>(null);
+  const prevFocus = useRef<HTMLElement | null>(null);
+  const close = () => appStore.set({ paste: null });
+  // Reset untuk analisis baru dilakukan induk lewat key={a.id} (remount),
+  // bukan setState-during-render di sini.
+
+  const p = getProject();
+  const c = useMemo(() => (p ? compute(p) : null), [p]);
+  const targetRow = c && getSel() ? c.byId.get(getSel()!) : undefined;
+  const manual = a.rows.length === 0 && rows.length === 0;
+
   const errs = rows.filter((r) => r.status === "error" && !r.skip);
-  const appliable = rows.filter((r) => !r.skip && r.status !== "error");
-  const patch = (i: number, pt: Partial<PasteRow>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...pt } : r)));
-  const fixCell = (i: number, field: "volRaw" | "priceRaw", raw: string) => {
+  const warns = rows.filter((r) => r.status === "warn" && !r.skip);
+  const appliable = rows.filter((r) => !r.skip && r.status !== "error" && r.status !== "empty");
+  const empties = rows.filter((r) => r.status === "empty");
+
+  const rowSubtotal = (r: PasteRow): number | null => {
+    if (r.status === "error" || r.status === "empty" || r.skip) return null;
+    const v = r.vol ?? 0;
+    let pr = r.price;
+    if (pr === null && r.ahsp && p) {
+      const calc = ahspCalc(r.ahsp, ohpPct(p), p.priceOv ?? {}, p);
+      if (calc) pr = calc.total;
+    }
+    return v * (pr ?? 0);
+  };
+  const previewTotal = rows.reduce((s, r) => s + (rowSubtotal(r) ?? 0), 0);
+
+  const parseRaw = (text: string) => {
+    const res = analyzePaste(text);
+    if (!res.rows.length || res.rows.every((r) => r.status === "empty")) return;
+    setRows(res.rows.map((r) => ({ ...r })));
+  };
+
+  // Baca clipboard HANYA dari tombol eksplisit ini — tidak pernah otomatis saat dialog dibuka.
+  // Hasil kosong/tidak terbaca divalidasi dan dilaporkan; input manual + Ctrl+V tetap terpisah.
+  const readClipboard = async () => {
+    try {
+      if (!navigator.clipboard?.readText) throw new Error("unsupported");
+      const text = await navigator.clipboard.readText();
+      if (!text?.trim()) {
+        setClipMsg("Clipboard kosong — salin dulu baris dari Excel, atau ketik manual pada kotak di bawah.");
+        return;
+      }
+      const res = analyzePaste(text);
+      if (!res.rows.length || res.rows.every((r) => r.status === "empty")) {
+        setClipMsg("Clipboard tidak berisi baris data — periksa salinan Excel Anda, atau ketik manual pada kotak di bawah.");
+        return;
+      }
+      setClipMsg(null);
+      setRawInput(text);
+      parseRaw(text);
+    } catch {
+      setClipMsg("Clipboard tidak dapat dibaca (izin browser ditolak) — gunakan Ctrl+V pada kotak manual di bawah.");
+    }
+  };
+
+  const boxRef = useRef<HTMLDivElement>(null);
+  const applied = useRef(false);
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    prevFocus.current = prev;
+    boxRef.current?.querySelector<HTMLElement>("[data-paste-raw], input:not(:disabled), [data-act='paste-apply']:not(:disabled), [data-act='paste-cancel']")?.focus({ preventScroll: true });
+    return () => {
+      if (applied.current) {
+        if (prev && prev.isConnected && prev.closest(".rab-scroll")) setTimeout(() => prev.focus({ preventScroll: true }), 0);
+        else setTimeout(() => document.querySelector<HTMLElement>(".rab-scroll")?.focus({ preventScroll: true }), 0);
+        return;
+      }
+      if (prev && prev.isConnected) setTimeout(() => prev.focus({ preventScroll: true }), 0);
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+      } else if (e.key === "Tab" && boxRef.current) {
+        const focusables = Array.from(boxRef.current.querySelectorAll<HTMLElement>("input:not(:disabled), textarea:not(:disabled), button:not(:disabled), select:not(:disabled)"));
+        if (!focusables.length) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        const curErr = rows.some((r) => r.status === "error" && !r.skip);
+        const curOk = rows.some((r) => !r.skip && r.status !== "error" && r.status !== "empty");
+        if (!curErr && curOk) {
+          e.preventDefault();
+          e.stopPropagation();
+          applied.current = true;
+          applyPasteRows(rows, getSel());
+          close();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [rows]);
+
+  const patch = (i: number, pt: Partial<PasteRow>, recheck = false) =>
     setRows((rs) =>
       rs.map((r, j) => {
         if (j !== i) return r;
-        const out = { ...r, [field]: raw };
-        const v = raw.trim() === "" ? { ok: true as const, value: null } : parseNumeric(raw);
-        if (field === "volRaw") {
-          out.vol = raw.trim() === "" ? null : v.ok ? v.value : null;
-          out.volErr = v.ok ? undefined : v.error ? v.message : undefined;
-        } else {
-          out.price = raw.trim() === "" ? null : v.ok ? v.value : null;
-          out.priceErr = v.ok ? undefined : v.error ? v.message : undefined;
-        }
-        const hard = !!out.volErr || !!out.priceErr || (!out.name && (out.vol !== null || out.price !== null));
-        out.status = hard ? "error" : out.reason.length || out.ahspUnknown ? "warn" : "ok";
-        // skip TIDAK diubah otomatis di sini: baris yang menjadi bermasalah tetap
-        // harus diperbaiki atau dilewati secara eksplisit oleh pengguna
-        // (checkbox per baris / "Lewati semua baris bermasalah"). Pilihan skip yang
-        // sudah dibuat pengguna juga dipertahankan apa adanya.
-        return out;
+        const merged = { ...r, ...pt };
+        return recheck ? recheckPasteRow(merged) : merged;
       }),
     );
-  };
+
   return (
     <div className="dlg-back" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="paste">
+      <div ref={boxRef} className="paste" role="dialog" aria-modal="true" aria-labelledby="paste-title" onKeyDown={(e) => e.stopPropagation()}>
         <div className="paste-h">
-          <b>Pratinjau Tempel dari Excel</b>
-          <span className="paste-sum">
-            {a.nOk} siap · {a.nWarn} peringatan · <b className="err-t">{a.nError} bermasalah</b> · {a.nEmpty} kosong
-          </span>
-          <button className="iconbtn" title="Batalkan tanpa mengubah apa pun" onClick={close}>
+          <b id="paste-title">Pratinjau Tempel dari Excel</b>
+          {!manual && (
+            <span className="paste-sum">
+              {appliable.length} siap · {warns.length} peringatan · <b className={cls(errs.length > 0 && "err-t")}>{errs.length} bermasalah</b> · {empties.length} kosong
+            </span>
+          )}
+          <button className="iconbtn" style={{ marginLeft: "auto" }} aria-label="Batalkan pratinjau tempel" title="Batalkan tanpa mengubah apa pun (Esc)" onClick={close}>
             <X />
           </button>
         </div>
-        <div className="paste-warn">
-          <TriangleAlert />
-          <span>
-            Kolom sumber dipetakan <b>Uraian → Satuan → Volume → Harga satuan → Kode AHSP</b>. Baris bermasalah <b>tidak</b> akan masuk ke RAB kecuali
-            diperbaiki atau Anda menekan <b>Lewati baris bermasalah</b>. Seluruh batch menjadi satu transaksi (Ctrl+Z membatalkan semuanya).
-          </span>
-        </div>
-        <div className="paste-body">
-          <table className="tbl">
-            <thead>
-              <tr>
-                <th style={{ width: 26 }}>#</th>
-                <th style={{ width: 26 }}></th>
-                <th>Uraian</th>
-                <th style={{ width: 44 }}>Sat</th>
-                <th style={{ width: 110 }}>Volume</th>
-                <th style={{ width: 150 }}>Harga Satuan</th>
-                <th style={{ width: 84 }}>AHSP</th>
-                <th>Keterangan</th>
-                <th style={{ width: 52 }}>Lewati</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r, i) => (
-                <tr key={i} className={cls(r.status === "error" && "bad", r.skip && "skipped")}>
-                  <td className="muted">{r.n}</td>
-                  <td>
-                    <StatusIcon s={r.status} />
-                  </td>
-                  <td>
-                    <input className="pi" value={r.name} onChange={(e) => patch(i, { name: e.target.value })} />
-                  </td>
-                  <td>
-                    <input className="pi" value={r.unit} onChange={(e) => patch(i, { unit: e.target.value })} />
-                  </td>
-                  <td>
-                    <input className={cls("pi num", r.volErr && "badc")} value={r.volRaw} title={r.volErr} onChange={(e) => fixCell(i, "volRaw", e.target.value)} />
-                  </td>
-                  <td>
-                    <input className={cls("pi num", r.priceErr && "badc")} value={r.priceRaw} title={r.priceErr} onChange={(e) => fixCell(i, "priceRaw", e.target.value)} />
-                  </td>
-                  <td>
-                    <input className={cls("pi", r.ahspUnknown && "badc")} value={r.ahsp} title={r.ahspUnknown ? "Tidak ada di database — kode tetap disimpan" : "Kode AHSP"} onChange={(e) => patch(i, { ahsp: e.target.value.toUpperCase() })} />
-                  </td>
-                  <td className="why">{r.reason.join("; ")}</td>
-                  <td className="skipc">
-                    <input type="checkbox" checked={r.skip} onChange={(e) => patch(i, { skip: e.target.checked })} title={r.status === "error" ? "Baris bermasalah: wajib dilewati atau diperbaiki" : "Lewati baris ini"} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="paste-act">
-          <label className="chk">
-            <input
-              type="checkbox"
-              checked={rows.every((r) => (r.status === "error" ? r.skip : true))}
-              onChange={(e) => {
-                const want = e.target.checked;
-                setRows((rs) => rs.map((r) => (r.status === "error" ? { ...r, skip: want } : r)));
+
+        {manual ? (
+          <div className="paste-manual">
+            <div className="paste-ok">
+              <ClipboardPaste />
+              <span>
+                Dua cara terpisah: tekan <b>Baca Clipboard</b> untuk membaca salinan Excel secara eksplisit, atau tempel (<b>Ctrl+V</b>) / ketik manual pada kotak di bawah (urutan kolom: <b>Uraian · Satuan · Volume · Harga satuan · Kode AHSP</b>, dipisah tab; awalan <code>Rp</code> pada harga didukung).
+              </span>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "0 12px" }}>
+              <button type="button" className="btn" data-act="paste-read-clipboard" onClick={readClipboard} aria-label="Baca Clipboard secara eksplisit">
+                <ClipboardPaste /> Baca Clipboard
+              </button>
+              <span className="muted">Clipboard hanya dibaca saat tombol ini ditekan.</span>
+            </div>
+            {clipMsg && (
+              <div className="paste-warn" role="alert">
+                <TriangleAlert />
+                <span>{clipMsg}</span>
+              </div>
+            )}
+            <textarea
+              className="paste-ta"
+              data-paste-raw
+              aria-label="Tempel manual baris Excel (Ctrl+V)"
+              rows={7}
+              value={rawInput}
+              onChange={(e) => setRawInput(e.target.value)}
+              onPaste={(e) => {
+                const t = e.clipboardData.getData("text/plain");
+                if (t) {
+                  setRawInput(t);
+                  setTimeout(() => parseRaw(t), 0);
+                }
               }}
-            />{" "}
-            Lewati semua baris bermasalah
-          </label>
+              placeholder={"Contoh:\nGalian tanah ujian\tm³\t45\t85000\nCor sloof ujian\tm³\t6\t1100000"}
+            />
+          </div>
+        ) : (
+          <>
+            {errs.length > 0 || warns.length > 0 ? (
+              <div className="paste-warn">
+                <TriangleAlert />
+                <span>
+                  Kolom sumber dipetakan <b>Uraian · Satuan · Volume · Harga satuan · Kode AHSP</b>. Baris bermasalah <b>tidak</b> akan masuk ke RAB kecuali
+                  diperbaiki atau Anda menekan <b>Lewati baris bermasalah</b>. Seluruh batch menjadi satu transaksi (Ctrl+Z membatalkan semuanya).
+                </span>
+              </div>
+            ) : (
+              <div className="paste-ok">
+                <CircleCheck className="ok" />
+                <span>
+                  <b>{appliable.length} baris siap diterapkan</b> (estimasi <b>Rp {rp(previewTotal)}</b> sebelum PPN)
+                  {targetRow ? ` — disisipkan setelah ${targetRow.no || targetRow.path} ${targetRow.name}` : ""}.
+                  {" "}Batal / Esc tidak mengubah data; setelah diterapkan dapat dibatalkan dengan <b>satu kali Ctrl+Z</b>.
+                </span>
+              </div>
+            )}
+            <div className="paste-body">
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th style={{ width: 26 }}>#</th>
+                    <th style={{ width: 26 }}></th>
+                    <th>Uraian</th>
+                    <th style={{ width: 48 }}>Sat</th>
+                    <th className="num" style={{ width: 96 }}>Volume</th>
+                    <th className="num" style={{ width: 126 }}>Harga Satuan</th>
+                    <th className="num" style={{ width: 126 }}>Jumlah (Rp)</th>
+                    <th style={{ width: 78 }}>AHSP</th>
+                    <th>Keterangan</th>
+                    <th style={{ width: 52 }}>Lewati</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r, i) => {
+                    const sub = rowSubtotal(r);
+                    return (
+                      <tr key={i} className={cls(r.status === "error" && "bad", r.skip && "skipped")}>
+                        <td className="muted">{r.n}</td>
+                        <td>
+                          <StatusIcon s={r.status} />
+                        </td>
+                        <td>
+                          <input className="pi" aria-label={`Baris ${r.n} uraian`} value={r.name} onChange={(e) => patch(i, { name: e.target.value }, true)} />
+                        </td>
+                        <td>
+                          <input className="pi" aria-label={`Baris ${r.n} satuan`} value={r.unit} onChange={(e) => patch(i, { unit: e.target.value })} />
+                        </td>
+                        <td>
+                          <input className={cls("pi num", r.volErr && "badc")} aria-label={`Baris ${r.n} volume`} aria-invalid={!!r.volErr} value={r.volRaw} title={r.volErr} onChange={(e) => patch(i, { volRaw: e.target.value }, true)} />
+                        </td>
+                        <td>
+                          <input className={cls("pi num", r.priceErr && "badc")} aria-label={`Baris ${r.n} harga satuan`} aria-invalid={!!r.priceErr} value={r.priceRaw} title={r.priceErr} onChange={(e) => patch(i, { priceRaw: e.target.value }, true)} />
+                        </td>
+                        <td className="num muted" style={{ fontVariantNumeric: "tabular-nums" }}>
+                          {sub === null ? "—" : rp(sub)}
+                        </td>
+                        <td>
+                          <input className={cls("pi", r.ahspUnknown && "badc")} aria-label={`Baris ${r.n} kode AHSP`} value={r.ahsp} title={r.ahspUnknown ? "Tidak ada di database — kode tetap disimpan" : "Kode AHSP"} onChange={(e) => patch(i, { ahsp: e.target.value.toUpperCase() }, true)} />
+                        </td>
+                        <td className="why">{r.reason.join("; ")}</td>
+                        <td className="skipc">
+                          <input type="checkbox" aria-label={`Lewati baris ${r.n}`} checked={r.skip} onChange={(e) => patch(i, { skip: e.target.checked })} title={r.status === "error" ? "Baris bermasalah: wajib dilewati atau diperbaiki" : "Lewati baris ini"} />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colSpan={6} className="num"><b>Total baris diterapkan ({appliable.length})</b></td>
+                    <td className="num"><b data-paste-total>Rp {rp(previewTotal)}</b></td>
+                    <td colSpan={3} className="muted">sebelum PPN</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </>
+        )}
+
+        <div className="paste-act">
+          {!manual && rows.some((r) => r.status === "error") && (
+            <label className="chk">
+              <input
+                type="checkbox"
+                checked={rows.every((r) => (r.status === "error" ? r.skip : true))}
+                onChange={(e) => {
+                  const want = e.target.checked;
+                  setRows((rs) => rs.map((r) => (r.status === "error" ? { ...r, skip: want } : r)));
+                }}
+              />{" "}
+              Lewati semua baris bermasalah
+            </label>
+          )}
           <span className="grow" />
           <button className="btn" data-act="paste-cancel" onClick={close}>
             Batalkan
           </button>
-          <button
-            className="btn primary"
-            data-act="paste-apply"
-            disabled={appliable.length === 0 || errs.length > 0}
-            title={errs.length > 0 ? "Masih ada baris bermasalah yang akan mengubah anggaran — perbaiki atau lewati barisnya" : `Terapkan ${appliable.length} baris sebagai satu transaksi`}
-            onClick={() => {
-              // Penjaga eksplisit: baris bermasalah yang belum dilewati secara eksplisit
-              // tidak pernah diterapkan, walau tombol entah bagaimana aktif.
-              if (errs.length > 0) return;
-              applyPasteRows(rows, getSel());
-              close();
-            }}
-          >
-            Terapkan {appliable.length} baris
-          </button>
+          {manual ? (
+            <button className="btn primary" disabled={!rawInput.trim()} onClick={() => parseRaw(rawInput)}>
+              Periksa &amp; Pratinjau
+            </button>
+          ) : (
+            <button
+              className="btn primary"
+              data-act="paste-apply"
+              disabled={appliable.length === 0 || errs.length > 0}
+              title={errs.length > 0 ? "Masih ada baris bermasalah yang akan mengubah anggaran — perbaiki atau lewati barisnya" : `Terapkan ${appliable.length} baris sebagai satu transaksi (Ctrl+Enter)`}
+              onClick={() => {
+                if (errs.length > 0) return;
+                applied.current = true;
+                applyPasteRows(rows, getSel());
+                close();
+              }}
+            >
+              Terapkan {appliable.length} baris
+            </button>
+          )}
         </div>
       </div>
     </div>

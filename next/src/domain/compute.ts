@@ -2,7 +2,7 @@
 // Aturan yang diikuti: ID stabil (B01), volume = rincian atau input langsung (B02), harga langsung bila tanpa analisa (B04),
 // komponen = koefisien × harga dasar (B05), subtotal kelompok = agregat anak (B09), pajak di rekap (B10).
 import { AHSP_LIST, AHSP_MAP, RESOURCES, RES_MAP, priceBook } from "@/data/master";
-import type { Ahsp, Project, Resource, WorkItem } from "./types";
+import type { Ahsp, Project, Resource, SnapshotProyek, WorkItem } from "./types";
 import { volSum } from "./volume";
 
 export interface AhspLine {
@@ -22,27 +22,107 @@ export interface AhspCalc {
   direct: number;
   ohp: number;
   total: number;
+  /** ID komponen yang tidak ditemukan di master/proyek (tahap 1: tidak lagi dilewati diam-diam). */
+  missing: string[];
+  /** ID komponen dengan koefisien tidak sah (negatif atau bukan angka). */
+  badCoef: string[];
+  /** ID komponen berkoefisien > 0 tetapi harga efektif tidak positif (nol/negatif/bukan angka). */
+  badPrice: string[];
+  /** AHSP tidak memiliki komponen sama sekali. */
+  empty: boolean;
+  /** Ada komponen tetapi semua koefisien tepat 0. */
+  allZeroCoef: boolean;
 }
 
 const ahspCache = new Map<string, AhspCalc | null>();
 export const projectAhsp = (p?: Project | null) => [...AHSP_LIST, ...(p?.customAhsp ?? [])];
 export const projectResources = (p?: Project | null) => [...RESOURCES, ...(p?.customResources ?? [])];
 export const ahspByCode = (p: Project | null | undefined, code: string) => p?.customAhsp?.find((a) => a.code === code) ?? AHSP_MAP.get(code);
-const effPrice = (r: Resource, ov?: Record<string, number>, factor = 1) => (ov && ov[r.id] !== undefined ? ov[r.id] : r.price * factor);
+/** Harga beku snapshot proyek (L41/L95) untuk satu sumber daya; undefined bila proyek belum dipin / sumber daya tak terpin. */
+export function snapshotPriceOf(p: Project | null | undefined, resourceId: string): number | undefined {
+  return p?.snapshotProyek?.hargaEfektif.find((e) => e.resourceId === resourceId)?.hargaEfektif;
+}
+/**
+ * Urutan harga efektif jalur legacy: override proyek (priceOv) > snapshotProyek.hargaEfektif >
+ * harga master hidup × faktorSaatPin (proyek terpin) / × faktor buku harga terkini (proyek tak terpin).
+ * Snapshot ditegakkan di sini agar pembaruan master tidak mengubah RAB lama yang sudah dipin (L41).
+ */
+const effPrice = (r: Resource, ov: Record<string, number> | undefined, factor: number, snap: Map<string, number>, pinFactor?: number) => {
+  if (ov && ov[r.id] !== undefined) return ov[r.id];
+  const frozen = snap.get(r.id);
+  if (frozen !== undefined) return frozen;
+  return r.price * (pinFactor ?? factor);
+};
+
+/**
+ * Bekukan snapshotProyek dari harga efektif proyek SAAT INI (master hidup × faktor buku harga,
+ * dengan override priceOv ikut dibekukan sebagai hargaEfektif — hargaDasarSaatPin tetap harga dasar master).
+ * Hash snapshot adalah tanggung jawab pemanggil (SHA-256 atas serialisasi kanonis; L41) — fungsi ini
+ * tidak menghitung hash palsu. Mengembalikan proyek BARU; proyek asal tidak berubah.
+ */
+export function freezeProjectSnapshot(
+  p: Project,
+  meta: { datasetId: string; versiDatasetDipin: string; schemaVersion: string; dikunciPada: string; hashSnapshot: string; statusVerifikasiSaatPin?: string },
+): Project {
+  const book = priceBook(p.info.priceBookId);
+  const factor = book.factor;
+  const seen = new Set<string>();
+  const hargaEfektif = projectResources(p).flatMap((r) => {
+    if (seen.has(r.id)) return [];
+    seen.add(r.id);
+    return [{
+      resourceId: r.id,
+      datasetId: meta.datasetId,
+      versiDataset: meta.versiDatasetDipin,
+      satuan: r.unit,
+      hargaDasarSaatPin: r.price,
+      faktorSaatPin: factor,
+      hargaEfektif: p.priceOv && p.priceOv[r.id] !== undefined ? p.priceOv[r.id] : r.price * factor,
+      statusVerifikasiSaatPin: meta.statusVerifikasiSaatPin ?? "belum-diverifikasi",
+    }];
+  });
+  const snapshotProyek: SnapshotProyek = {
+    datasetId: meta.datasetId,
+    versiDatasetDipin: meta.versiDatasetDipin,
+    priceBookId: book.id,
+    faktorSaatPin: factor,
+    schemaVersion: meta.schemaVersion,
+    hargaEfektif,
+    dikunciPada: meta.dikunciPada,
+    hashSnapshot: meta.hashSnapshot,
+  };
+  return { ...p, snapshotProyek };
+}
 /** Database proyek tidak pernah menulis balik ke master: buku harga + override + custom digabung saat hitung. */
 export function ahspCalc(code: string | undefined, pctOhp: number, priceOv?: Record<string, number>, project?: Project | null): AhspCalc | null {
   if (!code) return null;
   const factor = priceBook(project?.info.priceBookId).factor;
-  const key = `${code}|${pctOhp}|${factor}|${JSON.stringify(priceOv ?? {})}|${JSON.stringify(project?.customAhsp ?? [])}|${JSON.stringify(project?.customResources ?? [])}`;
+  // Pin snapshot (L95): harga beku ikut terpisah di kunci cache — proyek tak terpin dan
+  // proyek terpin dengan isi pin sama tidak boleh saling menelan hasil hitung.
+  const pinFactor = project?.snapshotProyek?.faktorSaatPin;
+  const snap = new Map<string, number>((project?.snapshotProyek?.hargaEfektif ?? []).map((e) => [e.resourceId, e.hargaEfektif]));
+  const snapKey = `${pinFactor ?? ""}|${JSON.stringify([...snap.entries()].sort((a, b) => a[0].localeCompare(b[0])))}`;
+  const key = `${code}|${pctOhp}|${factor}|${JSON.stringify(priceOv ?? {})}|${JSON.stringify(project?.customAhsp ?? [])}|${JSON.stringify(project?.customResources ?? [])}|snap:${snapKey}`;
   if (ahspCache.has(key)) return ahspCache.get(key) ?? null;
   const a = ahspByCode(project, code);
   let res: AhspCalc | null = null;
   if (a) {
+    const missing: string[] = [];
+    const badCoef: string[] = [];
+    const badPrice: string[] = [];
     const lines: AhspLine[] = a.comps.flatMap(([id, coef]) => {
+      if (!(coef >= 0)) badCoef.push(id);
       const r = project?.customResources?.find((x) => x.id === id) ?? RES_MAP.get(id);
-      if (!r) return [];
-      const pr = effPrice(r, priceOv, factor);
-      return [{ r, coef, amount: coef * pr, effPrice: pr, overridden: !!priceOv && priceOv[id] !== undefined && priceOv[id] !== r.price }];
+      if (!r) {
+        missing.push(id);
+        return [];
+      }
+      const pr = effPrice(r, priceOv, factor, snap, pinFactor);
+      if (coef > 0 && !(pr > 0)) badPrice.push(id);
+      const byOv = !!priceOv && priceOv[id] !== undefined && priceOv[id] !== r.price;
+      const frozen = snap.get(id);
+      const bySnap = frozen !== undefined && !(priceOv && priceOv[id] !== undefined) && frozen !== r.price * factor;
+      return [{ r, coef, amount: coef * pr, effPrice: pr, overridden: byOv || bySnap }];
     });
     const sum = (k: Resource["kind"]) => lines.filter((l) => l.r.kind === k).reduce((s, l) => s + l.amount, 0);
     const upah = sum("upah");
@@ -50,7 +130,12 @@ export function ahspCalc(code: string | undefined, pctOhp: number, priceOv?: Rec
     const alat = sum("alat");
     const direct = upah + bahan + alat;
     const ohp = (direct * pctOhp) / 100;
-    res = { a, lines, upah, bahan, alat, direct, ohp, total: direct + ohp };
+    res = {
+      a, lines, upah, bahan, alat, direct, ohp, total: direct + ohp,
+      missing, badCoef, badPrice,
+      empty: a.comps.length === 0,
+      allZeroCoef: a.comps.length > 0 && a.comps.every(([, k]) => k === 0),
+    };
   }
   ahspCache.set(key, res);
   return res;
@@ -151,7 +236,18 @@ export function compute(p: Project): Computed {
       if (!it.name.trim()) add("warn", "Uraian pekerjaan belum diisi");
       if (it.ahsp && !calc) add("error", `Kode AHSP ${it.ahsp} tidak ada di database`);
       if (!it.ahsp && !(row.price > 0)) add("error", "Harga satuan belum ada — pilih AHSP atau isi harga langsung");
-      if (!(row.volume > 0)) add("warn", "Volume nol atau negatif");
+      if (calc) {
+        if (calc.empty) add("error", `AHSP ${calc.a.code} belum memiliki komponen — harga satuan menjadi Rp0`);
+        if (calc.missing.length) add("error", `Komponen AHSP hilang: ${calc.missing.join(", ")}`);
+        if (calc.badCoef.length) add("error", `Koefisien komponen tidak sah: ${calc.badCoef.join(", ")}`);
+        if (calc.allZeroCoef) add("error", `Semua koefisien AHSP nol: ${calc.a.comps.map((x) => x[0]).join(", ")}`);
+        if (calc.badPrice.length) add("error", `Harga efektif komponen tidak positif: ${calc.badPrice.join(", ")}`);
+        if (!calc.empty && !calc.missing.length && !calc.badCoef.length && !calc.allZeroCoef && !calc.badPrice.length && !(calc.total > 0)) {
+          add("error", `Harga satuan AHSP ${calc.a.code} tidak positif`);
+        }
+      }
+      if (!isFinite(row.volume) || row.volume < 0) add("error", "Volume negatif atau tidak sah");
+      else if (!(row.volume > 0)) add("warn", "Volume nol atau negatif");
       if (!row.unit) add("warn", "Satuan belum diisi");
       else if (calc && calc.a.unit !== row.unit) add("warn", `Satuan pekerjaan (${row.unit}) berbeda dengan AHSP (${calc.a.unit})`);
       total += row.total;
@@ -376,8 +472,19 @@ export function ahspUsage(c: Computed, code: string): Row[] {
   return c.rows.filter((r) => r.type === "item" && r.ahsp === code);
 }
 
-/** Item yang tidak dikenakan pajak ditandai token NONPPN pada uraian (kompatibel R17: peka kapital, tidak menempel huruf/angka/garis bawah). */
+/** Item yang tidak dikenakan pajak ditandai token NONPPN pada uraian (kompatibel R17: peka kapital, tidak menempel huruf/angka/garis bawah).
+ * LEGACY jalur browser lama. Jalur kanonis N3 (L20) memakai Item.source token [NONPPN] — lihat
+ * hasNonppnSource/isCanonicalNonTaxable/nonppnConfirmationList di ./n3canonical (di-re-export di bawah). */
 export const isNonTaxable = (name: string) => /(?:^|[^A-Za-z0-9_])NONPPN(?:$|[^A-Za-z0-9_])/.test(name);
+export {
+  analysisRate,
+  hasNonppnSource,
+  isCanonicalNonTaxable,
+  nameHasLegacyNonppnToken,
+  nonppnConfirmationList,
+  projectMarkupPct,
+} from "./n3canonical";
+export type { NonppnConfirmation } from "./n3canonical";
 
 export interface Summary {
   /** A — Σ Jumlah Harga seluruh pekerjaan (sebelum pajak). */
@@ -427,4 +534,20 @@ export function summarize(p: Project): Summary {
   const res: Summary = { a, x, dpp, ppnRate, pajak, totalAkhir, bulat, pembulatan: bulat - totalAkhir, rap: c.totalDirect, taxableItems, nonTaxItems };
   sumCache.set(p, res);
   return res;
+}
+
+// ---- Gerbang keluaran final (tahap 1 roadmap) -------------------------------------------------
+// Galat (sev "error") memblokir keluaran final tender: Workbook Excel, CSV, dan cetak/PDF.
+// Simpan draf, snapshot, ekspor JSON proyek, dan seluruh hitung draf TIDAK diblokir — gerbang ini
+// hanya dibaca oleh jalur final, bukan oleh compute()/summarize().
+/** Seluruh galat pemblokir final beserta ID baris (Issue.id) dan ID komponen pada pesannya. */
+export const blockingIssues = (p: Project): Issue[] => compute(p).issues.filter((i) => i.sev === "error");
+/** Benar hanya bila tidak ada galat pemblokir; peringatan (mis. volume nol) tidak memblokir. */
+export const canFinalize = (p: Project): boolean => blockingIssues(p).length === 0;
+/** Pesan blokir siap tampil untuk toast/banner; null bila final diizinkan. */
+export function finalBlockMessage(p: Project): string | null {
+  const b = blockingIssues(p);
+  if (!b.length) return null;
+  const head = b.slice(0, 3).map((i) => `${i.id}: ${i.msg}`).join("; ");
+  return `Keluaran final diblokir — ${b.length} galat data harus diperbaiki dulu (${head}${b.length > 3 ? " …" : ""}). Draf tetap dapat disimpan.`;
 }

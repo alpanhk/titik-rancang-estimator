@@ -1,6 +1,5 @@
-// Runner uji domain: bundle tests/domain.test.ts dengan esbuild (lokal, atau
-// cadangan baca-saja di ../GitHub-Estimator-R17/arena-src/node_modules/esbuild),
-// lalu jalankan `node --test`. Tidak memasang apa pun secara global.
+// Runner uji domain: bundle tests/domain.test.ts dengan esbuild dari
+// next/node_modules lokal, lalu jalankan `node --test`. Tanpa fallback folder luar repo.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,13 +7,9 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const esbuildPaths = [
-  join(root, "node_modules", "esbuild", "lib", "main.js"),
-  resolve(root, "..", "GitHub-Estimator-R17", "arena-src", "node_modules", "esbuild", "lib", "main.js"),
-];
-const esbuildPath = esbuildPaths.find((p) => existsSync(p));
-if (!esbuildPath) {
-  console.error("[test:domain] esbuild tidak ditemukan (lokal maupun ../GitHub-Estimator-R17/arena-src).");
+const esbuildPath = join(root, "node_modules", "esbuild", "lib", "main.js");
+if (!existsSync(esbuildPath)) {
+  console.error("[test:domain] esbuild tidak ditemukan di next/node_modules lokal. Jalankan `npm ci` di dalam folder next/.");
   process.exit(2);
 }
 const esbuild = await import(pathToFileURL(esbuildPath).href);

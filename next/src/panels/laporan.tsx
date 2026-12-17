@@ -4,7 +4,11 @@ import { Download, Printer } from "lucide-react";
 import { cls } from "@/core/cls";
 import { fmt, rp, terbilang } from "@/core/format";
 import { usePersistScroll } from "@/core/store";
-import { activities, ancestors, ohpPct, resourceNeeds, summarize } from "@/domain/compute";
+import { useVersionedSummary } from "@/adapters/compute";
+import { activities, ancestors, ohpPct, resourceNeeds } from "@/domain/compute";
+import { REPORT_BUILDERS, REPORT60_META, ctxOf60, reportIdOf, reportKeyOf } from "@/domain/reports";
+import { cellVal, type Cell, type Column, type ReportDoc } from "@/domain/reports/contract";
+import type { Project } from "@/domain/types";
 import { bbsLength, bbsTotal, bbsWeight, cashFlow, criticalPath, earnedValue, fmtDate, weekDate } from "@/domain/integration";
 import { VOL_KINDS, volRowValue } from "@/domain/volume";
 import { COMMANDS, runCmd } from "@/registry/commands";
@@ -15,16 +19,128 @@ import { useSel, useUi } from "@/state/ui";
 import { SimTag, type PanelProps } from "./common";
 import { AhspTable, exprWith } from "./estimasi";
 
-const TYPES: [string, string, string][] = [
-  ["rab", "Rencana Anggaran Biaya", "Daftar pekerjaan, volume, harga satuan, jumlah"],
-  ["rekap", "Rekapitulasi", "Jumlah per bab, PPN, pembulatan, terbilang"],
-  ["ahsp", "Analisa Harga Satuan", "Seluruh AHSP yang dipakai proyek"],
-  ["vol", "Backup Volume", "Rincian perhitungan volume bab aktif"],
-  ["need", "Kebutuhan Sumber Daya", "Total upah, bahan dan alat"],
-  ["bbs", "Bar Bending Schedule", "Mark, diameter, panjang dan berat besi"],
-  ["schedule", "Jadwal dan Jalur Kritis", "Tanggal, float, baseline dan progres"],
-  ["evm", "EVM dan Cash Flow", "PV/EV/AC, forecast, termin dan arus kas"],
-];
+/** Daftar pemilih Laporan yang sama, kini 60 ID terikat Dokumen60 (kunci lama dipertahankan pada 8 jenis lama). */
+const TYPES: [string, string, string][] = REPORT60_META.map((m) => [reportKeyOf(m.id), m.title, `${m.id} · ${m.phase}`]);
+
+const fmtCell60 = (cell: Cell, kind?: Column["kind"]): string => {
+  const v = cellVal(cell);
+  if (v === null) return "—";
+  if (typeof v !== "number") return String(v);
+  if (kind === "pct") return `${fmt(v, 2)}%`;
+  if (kind === "money" || kind === "num") return fmt(v, 2);
+  return String(v);
+};
+
+/** Render generik dokumen builder 60 (seksi tabel + penahan final + jejak sumber + tanda tangan dari data proyek). */
+function Report60View({ doc, p }: { doc: ReportDoc; p: Project }) {
+  return (
+    <>
+      {doc.blockers.length > 0 && (
+        <div className="notice bad" data-report-blocked role="alert">
+          Final ditahan — {doc.blockers.join(" ")}
+        </div>
+      )}
+      {doc.sections.map((sec, si) => (
+        <div className="blk" key={si}>
+          {sec.title && <h3>{sec.title}</h3>}
+          {sec.note && <p className="muted">{sec.note}</p>}
+          <table>
+            <thead>
+              {si === 0 && <KopRow cols={Math.max(1, sec.columns.length)} title={doc.title} p={p} />}
+              <tr>
+                {sec.columns.map((col, ci) => (
+                  <th key={ci} className={col.kind && col.kind !== "text" ? "num" : undefined} style={col.width ? { width: col.width } : undefined}>
+                    {col.label}
+                    {col.unit ? ` (${col.unit})` : ""}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {sec.rows.map((r, ri) => (
+                <tr key={ri}>
+                  {r.map((cell, ci) => (
+                    <td key={ci} className={sec.columns[ci]?.kind && sec.columns[ci]?.kind !== "text" ? "num" : undefined}>
+                      {fmtCell60(cell, sec.columns[ci]?.kind)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+            {sec.foot && sec.foot.length > 0 && (
+              <tfoot>
+                {sec.foot.map((r, ri) => (
+                  <tr key={ri}>
+                    {r.map((cell, ci) => (
+                      <td key={ci} className={sec.columns[ci]?.kind && sec.columns[ci]?.kind !== "text" ? "num" : undefined}>
+                        {fmtCell60(cell, sec.columns[ci]?.kind)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tfoot>
+            )}
+          </table>
+        </div>
+      ))}
+      {doc.terbilang != null && (
+        <p>
+          <b>Terbilang:</b> {terbilang(doc.terbilang)}
+        </p>
+      )}
+      {doc.traces.map((t, i) => (
+        <p key={i} className="muted">
+          {t}
+        </p>
+      ))}
+      {doc.signRole && (
+        <p>
+          {doc.signRole},
+          <br />
+          <br />
+          <br />
+          {p.info.pemilik || "—"}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** Kop sebagai baris pertama <thead>: browser mengulang thead di setiap halaman cetak,
+ *  sehingga kop ikut berulang (PRINT_CSS table-header-group). Di layar tampil sama seperti kop lama. */
+function KopRow({ cols, title, p }: { cols: number; title: string; p: Project }) {
+  return (
+    <tr className="koprow">
+      <td colSpan={cols}>
+        <div className="kop">
+          <div>
+            <h1>{title.toUpperCase()}</h1>
+            <h2>{p.info.name}</h2>
+          </div>
+          <div className="meta">
+            Lokasi: {p.info.lokasi || "—"}
+            <br />
+            Tahun anggaran: {p.info.tahun}
+            <br />
+            Sumber harga: {p.info.sumberHarga}
+            {p.info.pemilik && (
+              <>
+                <br />
+                Pemilik / pengguna jasa: {p.info.pemilik}
+              </>
+            )}
+            {p.info.acuan && (
+              <>
+                <br />
+                Acuan: {p.info.acuan}
+              </>
+            )}
+          </div>
+        </div>
+      </td>
+    </tr>
+  );
+}
 
 export function LaporanDoc(_: PanelProps) {
   const p = useProject();
@@ -34,17 +150,23 @@ export function LaporanDoc(_: PanelProps) {
   const [depth] = useUi("lap.depth", 3);
   const [harga] = useUi("lap.harga", true);
   const ref = usePersistScroll(`lap:${type}`);
+  const ver = useVersionedSummary(p);
   if (!p || !c) return null;
-  const title = TYPES.find((t) => t[0] === type)?.[1] ?? "";
-  const sum = summarize(p);
-  const ppn = sum.pajak;
+  const effId = reportIdOf(type);
+  const title = type === "need" ? "Kebutuhan Sumber Daya" : (REPORT60_META.find((m) => m.id === effId)?.title ?? "");
+  const sum = ver.status === "ok" ? ver.summary : null;
+  const verMsg = ver.status === "rejected" || ver.status === "unavailable" || ver.status === "error" ? ver.message : "";
+  const canonById = ver.status === "ok" ? new Map(ver.response.rows.map((r) => [r.id, r])) : null;
+  const ppn = sum?.pajak ?? 0;
   const pc = ohpPct(p);
+  const finalErrs = c.issues.filter((i) => i.sev === "error");
   let body = null;
-  if (type === "rab") {
+  if (effId === "01") {
     const rows = c.rows.filter((r) => (r.type === "group" ? r.level < depth : depth >= 3));
     body = (
       <table>
         <thead>
+          <KopRow cols={harga ? 6 : 5} title={title} p={p} />
           <tr>
             <th style={{ width: 54 }}>No</th>
             <th>Uraian Pekerjaan</th>
@@ -60,38 +182,51 @@ export function LaporanDoc(_: PanelProps) {
               <td>{r.no}</td>
               <td style={{ paddingLeft: 6 + r.level * 10 }}>{r.name}</td>
               <td>{r.unit}</td>
-              <td className="num">{r.type === "item" ? fmt(r.volume, 2) : ""}</td>
-              {harga && <td className="num">{r.type === "item" ? fmt(r.price, 2) : ""}</td>}
-              <td className="num">{fmt(r.total, 2)}</td>
+              <td className="num">{r.type === "item" ? (canonById ? fmt(canonById.get(r.id)?.qty ?? r.volume, 2) : "—") : ""}</td>
+              {harga && <td className="num">{r.type === "item" ? (canonById ? fmt(canonById.get(r.id)?.hsp ?? r.price, 2) : "—") : ""}</td>}
+              <td className="num">{canonById ? fmt(canonById.get(r.id)?.amount ?? r.total, 2) : "—"}</td>
             </tr>
           ))}
         </tbody>
         <tfoot>
           <tr>
             <td colSpan={harga ? 5 : 4}>Jumlah (sebelum pajak)</td>
-            <td className="num">{fmt(sum.a, 2)}</td>
+            <td className="num">{sum ? fmt(sum.a, 2) : "—"}</td>
           </tr>
           <tr>
-            <td colSpan={harga ? 5 : 4}>Dasar pengenaan pajak (A − NONPPN)</td>
-            <td className="num">{fmt(sum.dpp, 2)}</td>
+            <td colSpan={harga ? 5 : 4}>Pekerjaan tidak dikenakan pajak (NONPPN Item.source)</td>
+            <td className="num">{sum ? fmt(sum.x, 2) : "—"}</td>
           </tr>
           <tr>
-            <td colSpan={harga ? 5 : 4}>PPN {fmt(sum.ppnRate, 0)}%</td>
-            <td className="num">{fmt(ppn, 2)}</td>
+            <td colSpan={harga ? 5 : 4}>Dasar pengenaan pajak (A − NONPPN Item.source)</td>
+            <td className="num">{sum ? fmt(sum.dpp, 2) : "—"}</td>
+          </tr>
+          <tr>
+            <td colSpan={harga ? 5 : 4}>PPN {fmt(sum?.ppnRate ?? 0, 0)}%</td>
+            <td className="num">{sum ? fmt(ppn, 2) : "—"}</td>
           </tr>
           <tr>
             <td colSpan={harga ? 5 : 4}>Total akhir</td>
-            <td className="num">{fmt(sum.totalAkhir, 2)}</td>
+            <td className="num">{sum ? fmt(sum.totalAkhir, 2) : "—"}</td>
+          </tr>
+          <tr>
+            <td colSpan={harga ? 5 : 4}>Dibulatkan</td>
+            <td className="num">{sum ? fmt(sum.bulat, 2) : "—"}</td>
+          </tr>
+          <tr>
+            <td colSpan={harga ? 5 : 4}>Pembulatan (koreksi)</td>
+            <td className="num">{sum ? fmt(sum.pembulatan, 2) : "—"}</td>
           </tr>
         </tfoot>
       </table>
     );
-  } else if (type === "rekap") {
-    const bulat = sum.bulat;
+  } else if (effId === "02") {
+    const bulat = sum?.bulat ?? 0;
     body = (
       <>
         <table>
           <thead>
+            <KopRow cols={4} title={title} p={p} />
             <tr>
               <th style={{ width: 54 }}>No</th>
               <th>Uraian Pekerjaan</th>
@@ -106,59 +241,59 @@ export function LaporanDoc(_: PanelProps) {
                 <tr key={r.id}>
                   <td>{r.type === "group" ? r.no : "—"}</td>
                   <td>{r.name}</td>
-                  <td className="num">{fmt(r.total, 2)}</td>
-                  <td className="num">{c.total ? fmt((r.total / c.total) * 100, 2) : ""}</td>
+                  <td className="num">{canonById ? fmt(canonById.get(r.id)?.amount ?? r.total, 2) : "—"}</td>
+                  <td className="num">{canonById && sum && sum.direct ? fmt(((canonById.get(r.id)?.amount ?? r.total) / sum.direct) * 100, 2) : "—"}</td>
                 </tr>
               ))}
           </tbody>
           <tfoot>
             <tr>
               <td colSpan={2}>A. Jumlah (sebelum pajak)</td>
-              <td className="num">{fmt(sum.a, 2)}</td>
+              <td className="num">{sum ? fmt(sum.a, 2) : "—"}</td>
               <td />
             </tr>
             <tr>
               <td colSpan={2}>B. Dasar pengenaan pajak</td>
-              <td className="num">{fmt(sum.dpp, 2)}</td>
+              <td className="num">{sum ? fmt(sum.dpp, 2) : "—"}</td>
               <td />
             </tr>
             <tr>
-              <td colSpan={2}>C. PPN {fmt(sum.ppnRate, 0)}%</td>
-              <td className="num">{fmt(ppn, 2)}</td>
+              <td colSpan={2}>C. PPN {fmt(sum?.ppnRate ?? 0, 0)}%</td>
+              <td className="num">{sum ? fmt(ppn, 2) : "—"}</td>
               <td />
             </tr>
             <tr>
               <td colSpan={2}>D. Total akhir</td>
-              <td className="num">{fmt(sum.totalAkhir, 2)}</td>
+              <td className="num">{sum ? fmt(sum.totalAkhir, 2) : "—"}</td>
               <td />
             </tr>
             <tr>
-              <td colSpan={2}>D. Dibulatkan</td>
-              <td className="num">{fmt(bulat, 2)}</td>
+              <td colSpan={2}>E. Dibulatkan</td>
+              <td className="num">{sum ? fmt(bulat, 2) : "—"}</td>
               <td />
             </tr>
           </tfoot>
         </table>
         <p>
-          <b>Terbilang:</b> {terbilang(bulat)}
+          <b>Terbilang:</b> {sum ? terbilang(bulat) : "—"}
         </p>
       </>
     );
-  } else if (type === "ahsp") {
+  } else if (effId === "04") {
     const codes = [...new Set(c.rows.filter((r) => r.ahsp).map((r) => r.ahsp))].sort();
     body = codes.length ? (
-      codes.map((code) => (
+      codes.map((code, i) => (
         <div key={code} className="blk">
           <h3>
             {code} — {c.rows.find((r) => r.ahsp === code)?.name.replace(/ Lantai \d.*$/, "")}
           </h3>
-          <AhspTable code={code} pct={pc} />
+          <AhspTable code={code} pct={pc} firstHeadRow={i === 0 ? <KopRow cols={6} title={title} p={p} /> : undefined} />
         </div>
       ))
     ) : (
-      <p>Belum ada pekerjaan yang memakai AHSP.</p>
+      <table><thead><KopRow cols={1} title={title} p={p} /></thead><tbody><tr><td>Belum ada pekerjaan yang memakai AHSP.</td></tr></tbody></table>
     );
-  } else if (type === "vol") {
+  } else if (effId === "08") {
     const top = sel ? (ancestors(c, sel)[0] ?? c.byId.get(sel)) : c.rows.find((r) => r.level === 0);
     const items = top ? c.rows.filter((r, i) => r.type === "item" && i > top.idx && (ancestors(c, r.id)[0]?.id === top.id || r.id === top.id)) : [];
     body = (
@@ -168,6 +303,7 @@ export function LaporanDoc(_: PanelProps) {
         </p>
         <table>
           <thead>
+            <KopRow cols={5} title={title} p={p} />
             <tr>
               <th style={{ width: 54 }}>No</th>
               <th>Uraian / keterangan</th>
@@ -198,19 +334,22 @@ export function LaporanDoc(_: PanelProps) {
         </table>
       </>
     );
-  } else if (type === "bbs") {
-    body = <table><thead><tr><th>Pekerjaan</th><th>Mark</th><th>Ø</th><th>Bentuk</th><th className="num">Panjang/btg</th><th className="num">Jumlah</th><th className="num">Berat (kg)</th></tr></thead><tbody>
+  } else if (effId === "18") {
+    body = <table><thead><KopRow cols={7} title={title} p={p} /><tr><th>Pekerjaan</th><th>Mark</th><th>Ø</th><th>Bentuk</th><th className="num">Panjang/btg</th><th className="num">Jumlah</th><th className="num">Berat (kg)</th></tr></thead><tbody>
       {(p.bbs??[]).map(r=><tr key={r.id}><td>{c.byId.get(r.itemId)?.name}</td><td>{r.mark}</td><td>{r.diameter}</td><td>{r.shape}</td><td className="num">{fmt(bbsLength(r),2)}</td><td className="num">{r.qty}</td><td className="num">{fmt(bbsWeight(r),2)}</td></tr>)}
     </tbody><tfoot><tr><td colSpan={6}>Total</td><td className="num">{fmt(bbsTotal(p.bbs??[]),2)} kg</td></tr></tfoot></table>;
-  } else if (type === "schedule") {
+  } else if (effId === "44") {
     const cpm=criticalPath(p);
-    body=<table><thead><tr><th>WBS</th><th>Aktivitas</th><th>Mulai</th><th>Selesai</th><th className="num">Durasi</th><th className="num">Float</th><th>Kritis</th><th className="num">Progres</th></tr></thead><tbody>
+    body=<table><thead><KopRow cols={8} title={title} p={p} /><tr><th>WBS</th><th>Aktivitas</th><th>Mulai</th><th>Selesai</th><th className="num">Durasi</th><th className="num">Float</th><th>Kritis</th><th className="num">Progres</th></tr></thead><tbody>
       {activities(p).filter(a=>!a.summary).map(a=><tr key={a.id}><td>{a.row.no}</td><td>{a.row.name}</td><td>{fmtDate(weekDate(p,a.start))}</td><td>{fmtDate(weekDate(p,a.end,true))}</td><td className="num">{fmt(a.end-a.start,1)} mg</td><td className="num">{fmt(cpm.nodes.get(a.id)?.float??0,1)}</td><td>{cpm.nodes.get(a.id)?.critical?"Ya":""}</td><td className="num">{fmt(a.prog,0)}%</td></tr>)}
     </tbody></table>;
-  } else if (type === "evm") {
+  } else if (effId === "47") {
     const ev=earnedValue(p);
-    body=<><table><tbody>{[["BAC (RAP)",rp(ev.bac)],["Planned Value",rp(ev.pv)],["Earned Value",rp(ev.ev)],["Actual Cost",rp(ev.ac)],["CPI",fmt(ev.cpi,3)],["SPI",fmt(ev.spi,3)],["Estimate at Completion",rp(ev.eac)],["Estimate to Complete",rp(ev.etc)],["Forecast durasi",`${fmt(ev.forecastWeeks,1)} minggu`]].map(([k,v])=><tr key={k}><td>{k}</td><td className="num"><b>{v}</b></td></tr>)}</tbody></table>
+    body=<><table><thead><KopRow cols={2} title={title} p={p} /></thead><tbody>{[["BAC (RAP)",rp(ev.bac)],["Planned Value",rp(ev.pv)],["Earned Value",rp(ev.ev)],["Actual Cost",rp(ev.ac)],["CPI",fmt(ev.cpi,3)],["SPI",fmt(ev.spi,3)],["Estimate at Completion",rp(ev.eac)],["Estimate to Complete",rp(ev.etc)],["Forecast durasi",`${fmt(ev.forecastWeeks,1)} minggu`]].map(([k,v])=><tr key={k}><td>{k}</td><td className="num"><b>{v}</b></td></tr>)}</tbody></table>
     <h3>Cash flow mingguan</h3><table><thead><tr><th>Minggu</th><th className="num">Rencana</th><th className="num">Aktual</th><th className="num">Tagihan</th><th className="num">Dibayar</th><th className="num">Kumulatif</th></tr></thead><tbody>{cashFlow(p).map(w=><tr key={w.week}><td>{w.week+1}</td><td className="num">{rp(w.planned)}</td><td className="num">{rp(w.actual)}</td><td className="num">{rp(w.billing)}</td><td className="num">{rp(w.payment)}</td><td className="num">{rp(w.cumulative)}</td></tr>)}</tbody></table></>;
+  } else if (type !== "need" && REPORT_BUILDERS[effId]) {
+    const doc60 = REPORT_BUILDERS[effId](ctxOf60(p, c));
+    body = <Report60View doc={doc60} p={p} />;
   } else {
     const needs = resourceNeeds(p);
     const sec = (k: string, l: string) => {
@@ -235,6 +374,7 @@ export function LaporanDoc(_: PanelProps) {
     body = (
       <table>
         <thead>
+          <KopRow cols={6} title={title} p={p} />
           <tr>
             <th style={{ width: 46 }}>Kode</th>
             <th>Sumber daya</th>
@@ -262,26 +402,23 @@ export function LaporanDoc(_: PanelProps) {
           <Printer />
           <span className="lbl">Cetak / PDF</span>
         </button>
-        <button className="tbtn" onClick={() => runCmd("lap.csv")} title="Ekspor RAB ke CSV untuk Excel">
+        <button className="tbtn" onClick={() => runCmd("lap.csv")} title={type === "rab" ? "Ekspor RAB ke CSV untuk Excel" : "Ekspor laporan aktif ke .xlsx formula aktif"}>
           <Download />
-          <span className="lbl">Excel (CSV)</span>
+          <span className="lbl">{type === "rab" ? "Excel (CSV)" : "Excel (.xlsx)"}</span>
         </button>
       </div>
+      {ver.status !== "ok" && ver.status !== "loading" && (
+        <div className="notice bad" data-versioned-unavailable role="alert">
+          Total versi berversi belum tersedia: {verMsg}
+        </div>
+      )}
+      {finalErrs.length > 0 && (
+        <div className="notice" data-final-blocked role="alert">
+          Pratinjau draf — cetak/PDF dan ekspor diblokir sampai {finalErrs.length} galat diperbaiki: {finalErrs.slice(0, 3).map((i) => `${i.id}: ${i.msg}`).join("; ")}{finalErrs.length > 3 ? " …" : ""}
+        </div>
+      )}
       <div className="paper-wrap" ref={ref}>
         <div className="paper">
-          <div className="kop">
-            <div>
-              <h1>{title.toUpperCase()}</h1>
-              <h2>{p.info.name}</h2>
-            </div>
-            <div className="meta">
-              Lokasi: {p.info.lokasi || "—"}
-              <br />
-              Tahun anggaran: {p.info.tahun}
-              <br />
-              Sumber harga: {p.info.sumberHarga}
-            </div>
-          </div>
           {body}
           <div className="sim">Titik Rancang Estimator NEXT · Putaran 6 · data contoh berlabel simulasi bila relevan</div>
         </div>
@@ -293,9 +430,14 @@ export function LaporanDoc(_: PanelProps) {
 export function LapParamPanel(_: PanelProps) {
   const p = useProject();
   const c = useComputed();
+  const ver = useVersionedSummary(p);
   const [type, setType] = useUi("lap.type", "rab");
   const [depth, setDepth] = useUi("lap.depth", 3);
   const [harga, setHarga] = useUi("lap.harga", true);
+  const [paper, setPaper] = useUi("lap.paper", "A4");
+  const [orient, setOrient] = useUi("lap.orient", "portrait");
+  const [paperW, setPaperW] = useUi("lap.paperW", 210);
+  const [paperH, setPaperH] = useUi("lap.paperH", 297);
   if (!p || !c) return null;
   return (
     <div className="pan">
@@ -327,13 +469,33 @@ export function LapParamPanel(_: PanelProps) {
           <label className="chk">
             <input type="checkbox" checked={harga} onChange={(e) => setHarga(e.target.checked)} /> tampilkan kolom
           </label>
+          <label>Kertas cetak</label>
+          <select className="ni" value={paper} onChange={(e) => setPaper(e.target.value)}>
+            <option value="A4">A4</option>
+            <option value="F4">F4 (Folio)</option>
+            <option value="A3">A3</option>
+            <option value="custom">Custom (mm)</option>
+          </select>
+          {String(paper).toLowerCase() === "custom" && (
+            <>
+              <label>Lebar (mm)</label>
+              <input className="ni" type="number" value={paperW} onChange={(e) => setPaperW(Number(e.target.value))} />
+              <label>Tinggi (mm)</label>
+              <input className="ni" type="number" value={paperH} onChange={(e) => setPaperH(Number(e.target.value))} />
+            </>
+          )}
+          <label>Orientasi</label>
+          <select className="ni" value={orient} onChange={(e) => setOrient(e.target.value)}>
+            <option value="portrait">Potret</option>
+            <option value="landscape">Lanskap</option>
+          </select>
         </div>
         <div className="sub-h">Proyek</div>
         <div className="kv">
           <span>Nama</span>
           <b>{p.info.name}</b>
-          <span>Total RAB</span>
-          <b>Rp {rp(c.total)}</b>
+          <span>Total RAB (sebelum pajak, berversi)</span>
+          <b>{ver.status === "ok" ? `Rp ${rp(ver.summary.a)}` : "—"}</b>
           <span>Pekerjaan</span>
           <b>{c.nItems}</b>
         </div>

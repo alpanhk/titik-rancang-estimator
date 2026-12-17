@@ -5,12 +5,13 @@ import { cls } from "@/core/cls";
 import { fmt, fmtTime, rp, terbilang } from "@/core/format";
 import { usePersistScroll, useStore } from "@/core/store";
 import * as M from "@/docking/model";
-import { ancestors, resourceNeeds, summarize } from "@/domain/compute";
+import { nonppnConfirmationList, useVersionedSummary } from "@/adapters/compute";
+import { ancestors, resourceNeeds } from "@/domain/compute";
 import type { ProjectInfo } from "@/domain/types";
 import { runCmd } from "@/registry/commands";
 import { PANELS } from "@/registry/meta";
 import { openPanel, useLayout } from "@/state/layout";
-import { projectStore, setInfo, setNote, useComputed, useProject } from "@/state/project";
+import { projectStore, setInfo, setNote, updateItem, useComputed, useProject } from "@/state/project";
 import { pkey, selectItem, setUi, usePUi, useSel, useUi } from "@/state/ui";
 import { ContextBar, Empty, SimTag, useCtxRow, type PanelProps } from "./common";
 import { NumInput, TextInput } from "./estimasi";
@@ -76,10 +77,14 @@ export function NavigatorPanel(_: PanelProps) {
 }
 
 export function ValidasiPanel(_: PanelProps) {
+  const p = useProject();
   const c = useComputed();
   const sel = useSel();
   const ref = usePersistScroll("valid");
+  const ver = useVersionedSummary(p);
   if (!c) return null;
+  const conf = p ? nonppnConfirmationList(p) : [];
+  const verMsg = ver.status === "rejected" || ver.status === "unavailable" || ver.status === "error" ? ver.message : "";
   const n = (s: string) => c.issues.filter((i) => i.sev === s).length;
   return (
     <div className="pan">
@@ -93,10 +98,46 @@ export function ValidasiPanel(_: PanelProps) {
         <span className="chip">
           <Info /> {n("info")} info
         </span>
+        <span className="chip" data-sb="engine" title={verMsg || ver.modeLabel}>{ver.modeLabel}</span>
+        {conf.length > 0 && (
+          <span className="chip warn" data-nonppn-confirm-count>{conf.length} konfirmasi NONPPN</span>
+        )}
         <span className="grow" />
         <span className="muted">Klik baris untuk menuju pekerjaan</span>
       </div>
       <div className="pan-body" ref={ref}>
+        {conf.length > 0 && (
+          <div className="notice" data-nonppn-confirm role="alert">
+            <b>{conf.length} item menunggu konfirmasi NONPPN kanonis.</b> Token NONPPN hanya pada uraian lama;
+            jalur wired (adapters/compute) tetap mengenakan pajak sampai token dipindah ke{" "}
+            <code>Item.source [NONPPN]</code> secara sadar — tidak dipindah diam-diam.
+            <table className="tbl" style={{ marginTop: 8 }}>
+              <tbody>
+                {conf.map((x) => (
+                  <tr key={x.id}>
+                    <td>{c.byId.get(x.id)?.path ?? ""}</td>
+                    <td>{x.name}</td>
+                    <td className="muted">{x.msg}</td>
+                    <td>
+                      <button
+                        className="btn sm primary"
+                        data-nonppn-confirm-item={x.id}
+                        onClick={() => updateItem(x.id, { source: "[NONPPN]" }, "Konfirmasi NONPPN ke Item.source")}
+                      >
+                        Konfirmasi: pakai [NONPPN] di source
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {ver.status !== "ok" && ver.status !== "loading" && (
+          <div className="notice bad" data-versioned-unavailable role="alert">
+            Mesin berversi belum memberi total: {verMsg}
+          </div>
+        )}
         {!c.issues.length ? (
           <Empty icon={ShieldCheck} title={c.nItems ? "Tidak ada masalah data" : "Belum ada pekerjaan untuk diperiksa"} />
         ) : (
@@ -116,7 +157,7 @@ export function ValidasiPanel(_: PanelProps) {
                   const r = c.byId.get(i.id);
                   const colGuess = /volume|rincian/i.test(i.msg) ? "vol" : /harga|AHSP/i.test(i.msg) ? "price" : /satuan/i.test(i.msg) ? "unit" : "name";
                   return (
-                    <tr key={k} className={cls(i.id === sel && "sel")} title="Klik untuk membuka jalur bab, menyorot sel, dan memilih baris" onClick={() => { openPanel("doc.rab"); selectItem(i.id, true); setUi(pkey("col"), colGuess); }}>
+                    <tr key={k} className={cls(i.id === sel && "sel")} title="Klik untuk membuka jalur bab, menyorot sel, dan memilih baris" onClick={() => { openPanel("doc.rab"); selectItem(i.id, true); setUi(pkey("col"), colGuess); setUi(pkey("gsel"), { boxes: [{ a: { id: i.id, col: colGuess }, b: { id: i.id, col: colGuess } }], active: { id: i.id, col: colGuess } }); }}>
                       <td className={cls("sevc", i.sev)}>{i.sev === "error" ? <CircleAlert /> : i.sev === "warn" ? <TriangleAlert /> : <Info />}</td>
                       <td className="code">{r?.path}</td>
                       <td>{r?.name || "(tanpa uraian)"}</td>
@@ -246,14 +287,18 @@ export function RekapDoc(_: PanelProps) {
   const c = useComputed();
   const sel = useSel();
   const ref = usePersistScroll("rekap");
+  const ver = useVersionedSummary(p);
   if (!p || !c) return null;
-  const sum = summarize(p);
+  const sum = ver.status === "ok" ? ver.summary : null;
+  const verMsg = ver.status === "rejected" || ver.status === "unavailable" || ver.status === "error" ? ver.message : "";
+  const canonById = ver.status === "ok" ? new Map(ver.response.rows.map((r) => [r.id, r])) : null;
+  const amtOf = (id: string, legacy: number) => (canonById ? (canonById.get(id)?.amount ?? legacy) : legacy);
   const top = c.rows.filter((r) => r.level === 0);
   const anc = sel ? (ancestors(c, sel)[0]?.id ?? sel) : null;
-  const ppn = sum.pajak;
-  const grand = sum.totalAkhir;
-  const bulat = sum.bulat;
-  const mx = Math.max(1, ...top.map((r) => r.total));
+  const ppn = sum?.pajak ?? 0;
+  const grand = sum?.totalAkhir ?? 0;
+  const bulat = sum?.bulat ?? 0;
+  const mx = Math.max(1, ...top.map((r) => amtOf(r.id, r.total)));
   return (
     <div className="pan">
       <div className="pan-body pad" ref={ref}>
@@ -278,11 +323,11 @@ export function RekapDoc(_: PanelProps) {
               <tr key={r.id} className={cls(r.id === anc && "sel")} onClick={() => selectItem(r.id, true)} title="Klik untuk menuju bab ini di RAB">
                 <td className="code">{r.type === "group" ? r.no : "—"}</td>
                 <td>{r.name}</td>
-                <td className="num">{fmt(r.total, 2)}</td>
-                <td className="num">{c.total ? fmt((r.total / c.total) * 100, 2) : "0,00"}</td>
+                <td className="num">{canonById ? fmt(amtOf(r.id, r.total), 2) : "—"}</td>
+                <td className="num">{canonById && sum && sum.direct ? fmt((amtOf(r.id, r.total) / sum.direct) * 100, 2) : "—"}</td>
                 <td>
                   <div className="bar">
-                    <i style={{ width: `${(r.total / mx) * 100}%` }} />
+                    <i style={{ width: `${canonById ? (amtOf(r.id, r.total) / mx) * 100 : 0}%` }} />
                   </div>
                 </td>
               </tr>
@@ -295,47 +340,57 @@ export function RekapDoc(_: PanelProps) {
               </tr>
             )}
           </tbody>
-          <tfoot>
-            <tr>
-              <td colSpan={2}>A. Jumlah pekerjaan (sebelum pajak)</td>
-              <td className="num">{fmt(sum.a, 2)}</td>
-              <td colSpan={2} />
-            </tr>
-            <tr>
-              <td colSpan={2}>X. Pekerjaan tidak dikenakan pajak (NONPPN)</td>
-              <td className="num">{fmt(sum.x, 2)}</td>
-              <td colSpan={2} />
-            </tr>
-            <tr>
-              <td colSpan={2}>B. Dasar pengenaan pajak = A − X</td>
-              <td className="num">{fmt(sum.dpp, 2)}</td>
-              <td colSpan={2} />
-            </tr>
-            <tr>
-              <td colSpan={2}>C. PPN {fmt(sum.ppnRate, 0)}% × B</td>
-              <td className="num">{fmt(ppn, 2)}</td>
-              <td colSpan={2} />
-            </tr>
-            <tr>
-              <td colSpan={2}>D. Total akhir (A + C)</td>
-              <td className="num">{fmt(grand, 2)}</td>
-              <td colSpan={2} />
-            </tr>
-            <tr className="grand">
-              <td colSpan={2}>E. Dibulatkan ke bawah (kelipatan Rp 1.000)</td>
-              <td className="num">{fmt(bulat, 2)}</td>
-              <td colSpan={2} className="muted">
-                koreksi {fmt(sum.pembulatan, 2)}
-              </td>
-            </tr>
-          </tfoot>
         </table>
-        <div className="terbilang">
-          <b>Terbilang:</b> {terbilang(bulat)}
-        </div>
-        <div className="muted small">
-          Biaya langsung (dasar RAP): Rp {rp(sum.rap)} · {c.nItems} pekerjaan ({sum.taxableItems} dikenakan pajak · {sum.nonTaxItems} NONPPN) · pembulatan tercantum transparan, tidak memengaruhi total
-        </div>
+        {sum ? (
+          <>
+            <table className="tbl hover rekap">
+              <tfoot>
+                <tr>
+                  <td colSpan={2}>A. Jumlah pekerjaan (sebelum pajak, markup proyek sekali)</td>
+                  <td className="num">{fmt(sum.a, 2)}</td>
+                  <td colSpan={2} />
+                </tr>
+                <tr>
+                  <td colSpan={2}>X. Pekerjaan tidak dikenakan pajak ([NONPPN] pada Item.source)</td>
+                  <td className="num">{fmt(sum.x, 2)}</td>
+                  <td colSpan={2} />
+                </tr>
+                <tr>
+                  <td colSpan={2}>B. Dasar pengenaan pajak = A − X</td>
+                  <td className="num">{fmt(sum.dpp, 2)}</td>
+                  <td colSpan={2} />
+                </tr>
+                <tr>
+                  <td colSpan={2}>C. PPN {fmt(sum.ppnRate, 0)}% × B</td>
+                  <td className="num">{fmt(ppn, 2)}</td>
+                  <td colSpan={2} />
+                </tr>
+                <tr>
+                  <td colSpan={2}>D. Total akhir (A + C)</td>
+                  <td className="num">{fmt(grand, 2)}</td>
+                  <td colSpan={2} />
+                </tr>
+                <tr className="grand">
+                  <td colSpan={2}>E. Total sesudah pembulatan proyek kanonis</td>
+                  <td className="num">{fmt(bulat, 2)}</td>
+                  <td colSpan={2} className="muted">
+                    koreksi {fmt(sum.pembulatan, 2)}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+            <div className="terbilang">
+              <b>Terbilang:</b> {terbilang(bulat)}
+            </div>
+            <div className="muted small">
+              {ver.modeLabel} · Biaya langsung (dasar RAP): Rp {rp(sum.rap)} · {c.nItems} pekerjaan ({sum.taxableItems} dikenakan pajak · {sum.nonTaxItems} NONPPN) · pembulatan tercantum transparan
+            </div>
+          </>
+        ) : (
+          <div className="notice bad" data-versioned-unavailable role="alert">
+            {ver.status === "loading" ? "Menghitung via mesin berversi…" : `Total rekap belum tersedia dari mesin berversi: ${verMsg}`}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -347,7 +402,9 @@ export function InfoProyekPanel(_: PanelProps) {
   const p = useProject();
   const c = useComputed();
   const ref = usePersistScroll("info");
+  const ver = useVersionedSummary(p);
   if (!p || !c) return null;
+  const verSum = ver.status === "ok" ? ver.summary : null;
   return (
     <div className="pan">
       <div className="pan-body pad" ref={ref}>
@@ -366,10 +423,10 @@ export function InfoProyekPanel(_: PanelProps) {
           ))}
         </div>
         <div className="kv">
-          <span>Total RAB</span>
-          <b>Rp {rp(c.total)}</b>
+          <span>Total RAB (sebelum pajak, mesin berversi)</span>
+          <b>{verSum ? `Rp ${rp(verSum.a)}` : "—"}</b>
           <span>Biaya per m²</span>
-          <b>{p.info.luas > 0 ? `Rp ${rp(c.total / p.info.luas)}` : "—"}</b>
+          <b>{verSum && p.info.luas > 0 ? `Rp ${rp(verSum.a / p.info.luas)}` : "—"}</b>
           <span>Model BIM</span>
           <b>{p.hasModel ? "Model contoh tertaut (simulasi)" : "Tidak digunakan"}</b>
         </div>

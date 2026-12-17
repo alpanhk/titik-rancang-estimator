@@ -15,6 +15,7 @@ import {
   validateConnector,
   volRowsFor,
 } from "@/domain/bim";
+import * as CM from "@/domain/compute";
 import { ahspCalc, compute, resourceNeeds, roman, summarize } from "@/domain/compute";
 import { evalFormula, parseNumeric } from "@/domain/formula";
 import {
@@ -27,6 +28,7 @@ import {
 } from "@/domain/integration";
 import type { Project, ProjectInfo, WorkItem } from "@/domain/types";
 import { volSum } from "@/domain/volume";
+import { getProject, mutate, projectStore, redo, undo } from "@/state/project";
 
 const approx = (a: number, b: number, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps * Math.max(1, Math.abs(b)), `${a} ≠ ${b}`);
 
@@ -327,4 +329,223 @@ test("audit GET loopback mengembalikan deskriptor layanan; JSON rusak → 400", 
   assert.equal(j.service, "estimator-audit");
   assert.ok(j.limits.maxItems > 0);
   assert.equal((await POST(auditReq("{bukan json"))).status, 400);
+});
+
+// ---- Tahap 1 roadmap (2026-12-16): proteksi biaya — AHSP kosong/komponen hilang/harga nol/koefisien nol,
+// harga langsung sah, gerbang keluaran final, dan undo hapus komponen terakhir. Ditulis SEBELUM perbaikan
+// compute.ts (bukti merah direkam di Core.md). API gerbang final diakses lewat namespace agar kegagalan
+// pra-perbaikan berupa asersi per kasus, bukan galat bundel.
+const errOf = (p: Project, itemId: string) => compute(p).byId.get(itemId)?.issues.filter((i) => i.sev === "error") ?? [];
+const gate = CM as unknown as {
+  blockingIssues?: (p: Project) => { id: string; msg: string }[];
+  canFinalize?: (p: Project) => boolean;
+  finalBlockMessage?: (p: Project) => string | null;
+};
+
+test("proteksi-1: AHSP kosong menghasilkan galat pada baris (bukan Rp0 diam-diam)", () => {
+  const p = makeProject(
+    [it({ id: "i1", type: "item", name: "Pekerjaan AHSP kosong", unit: "m²", ahsp: "KOS.01", qty: 2 })],
+    {},
+    { customAhsp: [{ code: "KOS.01", name: "AHSP kosong", unit: "m²", comps: [] }] },
+  );
+  const errs = errOf(p, "i1");
+  assert.ok(errs.length > 0, "AHSP kosong harus menjadi galat");
+  assert.match(errs.map((e) => e.msg).join("; "), /KOS\.01/);
+  const calc = ahspCalc("KOS.01", 0, undefined, p) as unknown as { empty?: boolean };
+  assert.equal(calc?.empty, true);
+});
+
+test("proteksi-1: komponen AHSP hilang ditandai galat beserta ID komponen", () => {
+  const p = makeProject(
+    [it({ id: "i1", type: "item", name: "Komponen hilang", unit: "unit", ahsp: "HIL.01", qty: 1 })],
+    {},
+    { customAhsp: [{ code: "HIL.01", name: "Sebagian hilang", unit: "unit", comps: [["HILANG01", 1], ["T01", 1]] }] },
+  );
+  const errs = errOf(p, "i1");
+  assert.ok(errs.some((e) => e.msg.includes("HILANG01")), `galat harus menyebut HILANG01: ${JSON.stringify(errs)}`);
+  const calc = ahspCalc("HIL.01", 0, undefined, p) as unknown as { missing?: string[] };
+  assert.deepEqual(calc?.missing, ["HILANG01"]);
+});
+
+test("proteksi-1: harga langsung nol/negatif tetap galat", () => {
+  for (const price of [0, -5000]) {
+    const p = makeProject([it({ id: "i1", type: "item", name: "Harga nol", unit: "unit", qty: 1, price })]);
+    assert.ok(errOf(p, "i1").length > 0, `harga langsung ${price} harus galat`);
+  }
+});
+
+test("proteksi-1: harga komponen nol (sumber daya proyek) menjadi galat ber-ID", () => {
+  const p = makeProject(
+    [it({ id: "i1", type: "item", name: "Harga komponen nol", unit: "kg", ahsp: "NOL.01", qty: 3 })],
+    {},
+    {
+      customResources: [{ id: "NOL01", kind: "bahan", name: "Bahan harga nol", unit: "kg", price: 0 }],
+      customAhsp: [{ code: "NOL.01", name: "Komponen nol", unit: "kg", comps: [["NOL01", 2]] }],
+    },
+  );
+  const errs = errOf(p, "i1");
+  assert.ok(errs.some((e) => e.msg.includes("NOL01")), `galat harus menyebut NOL01: ${JSON.stringify(errs)}`);
+  const calc = ahspCalc("NOL.01", 0, undefined, p) as unknown as { badPrice?: string[] };
+  assert.deepEqual(calc?.badPrice, ["NOL01"]);
+});
+
+test("proteksi-1: harga komponen nol lewat override proyek menjadi galat ber-ID", () => {
+  const p = makeProject([it({ id: "i1", type: "item", name: "Override nol", unit: "unit", ahsp: "TST.01", qty: 1 })], {}, { priceOv: { T01: 0 } });
+  const errs = errOf(p, "i1");
+  assert.ok(errs.some((e) => e.msg.includes("T01")), `galat harus menyebut T01: ${JSON.stringify(errs)}`);
+});
+
+test("proteksi-1: koefisien seluruhnya nol menjadi galat ber-ID komponen", () => {
+  const p = makeProject(
+    [it({ id: "i1", type: "item", name: "Koefisien nol", unit: "unit", ahsp: "KZN.01", qty: 1 })],
+    {},
+    { customAhsp: [{ code: "KZN.01", name: "Koefisien nol", unit: "unit", comps: [["T01", 0], ["L01", 0]] }] },
+  );
+  const errs = errOf(p, "i1");
+  assert.ok(errs.length > 0, "semua koefisien nol harus galat");
+  assert.match(errs.map((e) => e.msg).join("; "), /T01/);
+});
+
+test("proteksi-1: koefisien negatif/tidak sah menjadi galat ber-ID komponen", () => {
+  const p = makeProject(
+    [it({ id: "i1", type: "item", name: "Koefisien negatif", unit: "unit", ahsp: "KNG.01", qty: 1 })],
+    {},
+    { customAhsp: [{ code: "KNG.01", name: "Koefisien negatif", unit: "unit", comps: [["T01", -1], ["L01", 1]] }] },
+  );
+  const errs = errOf(p, "i1");
+  assert.ok(errs.some((e) => e.msg.includes("T01")), `galat harus menyebut T01: ${JSON.stringify(errs)}`);
+});
+
+test("proteksi-1: harga langsung sah tidak digalat dan totalnya benar", () => {
+  const p = makeProject([it({ id: "i1", type: "item", name: "Harga langsung sah", unit: "m²", qty: 4, price: 75000 })]);
+  assert.deepEqual(errOf(p, "i1"), []);
+  assert.equal(compute(p).total, 300000);
+});
+
+test("proteksi-1: AHSP sah yang dipakai tidak digalat", () => {
+  const p = makeProject([it({ id: "i1", type: "item", name: "AHSP sah", unit: "unit", ahsp: "TST.01", qty: 1 })]);
+  assert.deepEqual(errOf(p, "i1"), []);
+});
+
+test("proteksi-1: volume negatif galat; volume nol tetap peringatan saja", () => {
+  const neg = makeProject([it({ id: "i1", type: "item", name: "Volume negatif", unit: "unit", qty: -2, price: 1000 })]);
+  assert.ok(errOf(neg, "i1").length > 0, "volume negatif harus galat");
+  const zero = makeProject([it({ id: "i1", type: "item", name: "Volume nol", unit: "unit", qty: 0, price: 1000 })]);
+  assert.deepEqual(errOf(zero, "i1"), []);
+  assert.ok(compute(zero).byId.get("i1")?.issues.some((i) => i.sev === "warn"));
+});
+
+test("proteksi-1: draf tidak sah tetap dapat dihitung (simpan draf diizinkan, final yang diblokir)", () => {
+  const p = makeProject(
+    [it({ id: "i1", type: "item", name: "Draf AHSP kosong", unit: "m²", ahsp: "KOS.01", qty: 2 })],
+    {},
+    { customAhsp: [{ code: "KOS.01", name: "AHSP kosong", unit: "m²", comps: [] }] },
+  );
+  assert.doesNotThrow(() => summarize(p));
+  assert.equal(typeof summarize(p).totalAkhir, "number");
+  assert.ok(errOf(p, "i1").length > 0, "draf tetap ditandai galat untuk gerbang final");
+});
+
+test("proteksi-1: gerbang final memblokir data tidak sah dan meloloskan data sah", () => {
+  assert.equal(typeof gate.canFinalize, "function", "canFinalize harus diekspor dari domain/compute");
+  assert.equal(typeof gate.blockingIssues, "function", "blockingIssues harus diekspor dari domain/compute");
+  assert.equal(typeof gate.finalBlockMessage, "function", "finalBlockMessage harus diekspor dari domain/compute");
+  const bad = makeProject(
+    [it({ id: "i1", type: "item", name: "Komponen hilang", unit: "unit", ahsp: "HIL.01", qty: 1 })],
+    {},
+    { customAhsp: [{ code: "HIL.01", name: "Sebagian hilang", unit: "unit", comps: [["HILANG01", 1]] }] },
+  );
+  assert.equal(gate.canFinalize!(bad), false);
+  assert.ok(gate.blockingIssues!(bad).some((i) => i.id === "i1"));
+  assert.match(String(gate.finalBlockMessage!(bad)), /HILANG01/);
+  const good = makeProject([it({ id: "i1", type: "item", name: "Sah", unit: "m²", qty: 2.5, price: 120000 })], { ppn: 11 });
+  assert.equal(gate.canFinalize!(good), true);
+  assert.deepEqual(gate.blockingIssues!(good), []);
+  assert.equal(gate.finalBlockMessage!(good), null);
+});
+
+test("proteksi-1: hapus komponen terakhir lalu undo memulihkan komponennya", () => {
+  const s0 = projectStore.get();
+  const base = makeProject(
+    [it({ id: "i1", type: "item", name: "Uji undo", unit: "unit", ahsp: "UOB.01", qty: 2 })],
+    {},
+    { customAhsp: [{ code: "UOB.01", name: "Uji undo", unit: "unit", comps: [["T01", 1]] }] },
+  );
+  try {
+    projectStore.set({ projects: { [base.id]: base }, order: [base.id], activeId: base.id, dirty: {}, savedAt: { [base.id]: Date.now() }, log: [], undo: [], redo: [] });
+    assert.deepEqual(errOf(getProject()!, "i1"), []);
+    // Transformasi yang sama dengan tombol hapus komponen di panels/database.tsx (updateAhsp).
+    mutate("Hapus komponen AHSP", (pp) => ({
+      ...pp,
+      customAhsp: (pp.customAhsp ?? []).map((a) => (a.code === "UOB.01" ? { ...a, comps: a.comps.filter((_, j) => j !== 0) } : a)),
+    }));
+    const afterDel = getProject()!;
+    assert.equal(afterDel.customAhsp?.[0].comps.length, 0);
+    assert.ok(errOf(afterDel, "i1").length > 0, "AHSP kosong setelah hapus komponen terakhir harus galat");
+    assert.equal(undo(), "Hapus komponen AHSP");
+    const restored = getProject()!;
+    assert.deepEqual(restored.customAhsp?.[0].comps, [["T01", 1]]);
+    assert.deepEqual(errOf(restored, "i1"), []);
+    assert.equal(redo(), "Hapus komponen AHSP");
+    assert.equal(getProject()!.customAhsp?.[0].comps.length, 0);
+  } finally {
+    projectStore.set({ projects: s0.projects, order: s0.order, activeId: s0.activeId, dirty: s0.dirty, savedAt: s0.savedAt, log: s0.log, undo: [], redo: [] });
+  }
+});
+
+// ---- Penguatan L10 (integrasi tahap-1): cabang proteksi yang belum terkunci uji di atas.
+test("proteksi-L10: kode AHSP tidak ditemukan menjadi galat ber-ID baris dan kode AHSP", () => {
+  const p = makeProject([it({ id: "i1", type: "item", name: "AHSP fiktif", unit: "unit", ahsp: "TIDAK-ADA.99", qty: 1 })]);
+  const errs = errOf(p, "i1");
+  assert.ok(errs.some((e) => e.msg.includes("TIDAK-ADA.99")), `galat harus menyebut kode AHSP: ${JSON.stringify(errs)}`);
+  assert.equal(CM.canFinalize(p), false);
+});
+
+test("proteksi-L10: semua komponen hilang (bukan sebagian) menyebut seluruh ID yang hilang", () => {
+  const p = makeProject(
+    [it({ id: "i1", type: "item", name: "Semua hilang", unit: "unit", ahsp: "HIL.02", qty: 1 })],
+    {},
+    { customAhsp: [{ code: "HIL.02", name: "Semua hilang", unit: "unit", comps: [["HILANG01", 1], ["HILANG02", 2]] }] },
+  );
+  const errs = errOf(p, "i1");
+  assert.ok(errs.some((e) => e.msg.includes("HILANG01") && e.msg.includes("HILANG02")), `galat harus menyebut kedua ID: ${JSON.stringify(errs)}`);
+});
+
+test("proteksi-L10: harga komponen negatif lewat override menjadi galat ber-ID komponen", () => {
+  const p = makeProject([it({ id: "i1", type: "item", name: "Override negatif", unit: "unit", ahsp: "TST.01", qty: 1 })], {}, { priceOv: { T01: -1000 } });
+  const errs = errOf(p, "i1");
+  assert.ok(errs.some((e) => e.msg.includes("T01")), `galat harus menyebut T01: ${JSON.stringify(errs)}`);
+  assert.deepEqual((ahspCalc("TST.01", 0, { T01: -1000 }) as unknown as { badPrice?: string[] })?.badPrice, ["T01"]);
+});
+
+test("proteksi-L10: koefisien NaN menjadi galat ber-ID komponen", () => {
+  const p = makeProject(
+    [it({ id: "i1", type: "item", name: "Koefisien NaN", unit: "unit", ahsp: "KNN.01", qty: 1 })],
+    {},
+    { customAhsp: [{ code: "KNN.01", name: "Koefisien NaN", unit: "unit", comps: [["T01", Number.NaN]] }] },
+  );
+  const errs = errOf(p, "i1");
+  assert.ok(errs.some((e) => e.msg.includes("T01")), `galat harus menyebut T01: ${JSON.stringify(errs)}`);
+});
+
+test("proteksi-L10: harga langsung NaN menjadi galat (bukan lolos sebagai harga sah)", () => {
+  const p = makeProject([it({ id: "i1", type: "item", name: "Harga NaN", unit: "unit", qty: 1, price: Number.NaN })]);
+  assert.ok(errOf(p, "i1").length > 0, "harga langsung NaN harus galat");
+  assert.equal(CM.canFinalize(p), false);
+});
+
+test("proteksi-L10: peringatan saja (volume nol) tidak memblokir gerbang final", () => {
+  const p = makeProject([it({ id: "i1", type: "item", name: "Volume nol", unit: "unit", qty: 0, price: 1000 })]);
+  assert.ok(compute(p).byId.get("i1")?.issues.some((i) => i.sev === "warn"));
+  assert.equal(CM.canFinalize(p), true);
+  assert.deepEqual(CM.blockingIssues(p), []);
+});
+
+test("proteksi-L10: satu koefisien nol di antara komponen sah tidak digalat (bukan semua-nol)", () => {
+  const p = makeProject(
+    [it({ id: "i1", type: "item", name: "Sebagian nol", unit: "unit", ahsp: "SBN.01", qty: 1 })],
+    {},
+    { customAhsp: [{ code: "SBN.01", name: "Sebagian nol", unit: "unit", comps: [["T01", 0], ["L01", 1]] }] },
+  );
+  assert.deepEqual(errOf(p, "i1"), []);
 });
