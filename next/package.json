@@ -9,6 +9,9 @@
     "typecheck": "tsc --noEmit",
     "test:domain": "node tools/run-domain-tests.mjs",
     "test:desktop": "node --test tests/desktop-contract.test.mjs",
+    "test:r2": "node tests/run-report-group.mjs tests/r2/fixture.test.ts && node tests/run-report-group.mjs tests/r2/pilot.test.ts && node --test tests/n3-parity.test.mjs tests/wiring-l91.test.mjs tests/excel-save-pick.test.mjs tests/export-print-l96.test.mjs tests/legacy-unification-l95.test.mjs tests/lint-compute-l113.test.mjs",
+    "check:r2": "npm run typecheck && npm run lint && npm run test:domain && npm run test:desktop && npm run test:r2",
+    "bundle:r2": "node tools/bundle-demo.mjs --split --out-dir ../studio/dist-desktop",
     "bundle:demo": "node tools/bundle-demo.mjs",
     "bundle:desktop": "node tools/bundle-demo.mjs --split --out-dir dist-desktop"
   },

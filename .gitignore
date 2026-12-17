@@ -24,3 +24,19 @@ legacy/uji/**
 /arena-src/revit-addin/Release/*.dll
 /arena-src/drizzle.config.json
 /arena-src/next-env.d.ts
+
+# NEXT R2. Sumber lokal dan keluaran proses tetap di luar Git.
+*.tsbuildinfo
+**/dist-desktop/
+**/src-tauri/gen/
+**/test-tmp/
+*.sqlite*
+*.db3*
+*.trnext.json*
+*.zip
+*.7z
+*.ifc
+*.rfa
+/private-data/
+/evidence-local/
+/target-qa/

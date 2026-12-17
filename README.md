@@ -1,4 +1,10 @@
-# Titik Rancang Estimator • Studio R17
+# Titik Rancang Estimator · NEXT R2
+
+**[Mulai pengembangan R2](docs/next-r2/README.md)** · [Tugas P0 dan antrean agen](docs/next-r2/TUGAS.md) · [Kontrak sintetis](docs/next-r2/KONTRAK.md) · [Petunjuk agen](AGENTS.md)
+
+Cabang integrasi untuk sumber NEXT L110, master sumber daya dan otomatisasi harga. Mulai di P0.1. Panduan R17 di bawah ini dipertahankan sebagai arsip. Tautan arsip main dan demo lama tidak memuat sumber R2.
+
+## Studio R17 · Dokumentasi terdahulu
 
 [**Analisis tiga video untuk Arena**](outputs/analisis-video/README.md) · [Atlas PDF](outputs/analisis-video/Atlas.pdf) · 48 cuplikan CIVIL STUDIO, Open BIM Quantities dan Plexos Project.
 
