@@ -15,6 +15,7 @@
 // diselaraskan ke KALENDER ABSOLUT: sheet dengan tanggal mulai berbeda digeser
 // sebesar selisih harinya (boleh pecahan minggu), bukan dipaksa mulai minggu 0.
 import { activities, actualCostAt, clampPct, compute, effectiveProgressMap, reportWeekOf, type Act, type Row } from "./compute";
+import { scheduleCoverage, type ScheduleCoverage } from "./scheduleCoverage";
 import { calendarOf } from "./integration";
 import { addDays, dateMs, isIsoDate } from "./harianNotes";
 import { areaOf, listSheets, lockedO, validateMulti, type MultiNode, type MultiRab, type SheetO } from "./multiO";
@@ -128,6 +129,7 @@ export interface O7Kendali {
   weekEnd: string | null;
   sheets: O7SheetKendali[];
   points: O7Point[];
+  coverage: (ScheduleCoverage & { sheetId: string; path: string })[];
   totals: O7Totals;
   issues: O7Issue[];
   /** ID sheet yang tidak dapat diletakkan di garis waktu (tanggal mulai tidak sah). */
@@ -373,6 +375,7 @@ interface SheetStats {
   leaves: number;
   items: number;
   rap: number;
+  coverage: ScheduleCoverage;
   valueIndex: PlanIndex;
   costIndex: PlanIndex;
   prog: ProgressIndex;
@@ -420,6 +423,7 @@ function analyzeSheet(p: Project): SheetStats {
     leaves: leaves.length,
     items: Array.isArray(p.items) ? p.items.length : 0,
     rap,
+    coverage: scheduleCoverage(p, leaves, compute(p), startDate !== null),
     valueIndex,
     costIndex,
     prog,
@@ -775,6 +779,7 @@ export function kendaliO(p: Project, opts: O7Options = {}): O7Kendali {
     weekEnd: anchorDate && points[week] ? points[week].endDate : null,
     sheets,
     points,
+    coverage: analyzed.flatMap((a) => a.stats ? [{ ...a.stats.coverage, sheetId: a.id, path: a.path }] : []),
     totals,
     issues,
     excluded: sheets.filter((s) => s.startDate === null).map((s) => s.id),

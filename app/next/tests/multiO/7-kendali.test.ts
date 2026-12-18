@@ -389,3 +389,14 @@ test("AUDIT Kurva S: gedung lain belum dijadwalkan tidak menambah PV dan diberi 
   approx(k.points.at(-1)?.planCost, 100000);
   assert.ok(k.issues.some(i => i.code === "tanpa-jadwal" && i.sheetId === "RB"));
 });
+
+test("cakupan memisahkan Rp100.000 terjadwal dan Rp300.000 pekerjaan bebas", () => {
+  const a = mkSheet("PA", [{ id: "gA", start: 0, dur: 2, items: [{ qty: 1, price: 100000 }] }]);
+  const p: Project = { ...a, items: [...a.items, { id: "FREE", level: 0, type: "item", name: "Pekerjaan bebas", qty: 1, price: 300000 }] };
+  const coverage = kendaliO(p).coverage[0];
+  assert.equal(coverage.budget, 400000);
+  assert.equal(coverage.scheduled, 100000);
+  assert.equal(coverage.unscheduled, 300000);
+  assert.equal(coverage.scheduled / coverage.budget, 0.25);
+  assert.deepEqual(coverage.unscheduledItems.map((i) => i.itemId), ["FREE"]);
+});

@@ -13,6 +13,7 @@ import { getUi, pkey, selectItem, setUi, usePUi, useSel, useUi } from "@/state/u
 import { elSchedule } from "./bim";
 import { ContextBar, Empty, SimTag, useCtxRow, type PanelProps } from "./common";
 import { NumInput } from "./estimasi";
+import { scheduleCoverage } from "@/domain/scheduleCoverage";
 import { criticalPath } from "@/domain/integration";
 import { evmAt } from "@/domain/evm";
 import { createSchedule } from "./control";
@@ -30,11 +31,12 @@ export function JadwalDoc(_: PanelProps) {
   const ref = usePersistScroll(`jadwal:${p?.id ?? "-"}`);
   if (!p || !c) return null;
   const acts = activities(p, p.info.minggu);
+  const coverage = scheduleCoverage(p, acts, c);
   if (!acts.length)
     return (
       <div className="pan">
         <Empty icon={ChartGantt} title="Proyek ini belum memiliki jadwal">
-          Aktivitas dibuat dari bab/subbab daun pada RAB, lengkap dengan dependensi awal yang dapat Anda sunting di Planning &amp; CPM.
+          RAB aktif: {coverage.unscheduledItems.length} pekerjaan belum terjadwal ({rp(coverage.unscheduled)} biaya langsung). Aktivitas dibuat dari bab/subbab daun pada RAB, lengkap dengan dependensi awal yang dapat Anda sunting di Planning &amp; CPM.
           <button className="btn primary" disabled={!c.rows.some(r=>r.type==="group")} onClick={()=>mutate("Buat jadwal dari WBS",pp=>createSchedule(pp))}>Buat jadwal dari WBS</button>
         </Empty>
       </div>
@@ -64,6 +66,7 @@ export function JadwalDoc(_: PanelProps) {
         <span className="grow" />
         <span className="chip err">{cpm.critical.length} jalur kritis</span><span className="muted">Kurva S linear per aktivitas</span>
       </div>
+      <div className="ptool" role="status">RAB aktif · biaya langsung terjadwal {rp(coverage.scheduled)} dari {rp(coverage.budget)} · {coverage.unscheduledItems.length} pekerjaan belum terjadwal. Lihat Multi-RAB → Kendali untuk rincian lintas RAB.</div>
       <div className="gantt" ref={ref}>
         <div className="g-inner" style={{ width: LEFT + N * W }}>
           <div className="g-row g-head">
