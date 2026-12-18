@@ -23,6 +23,7 @@ import {
   workdaysBetween,
 } from "@/domain/integration";
 import type { Dependency, Project } from "@/domain/types";
+import { VOLUME_SCHEMA } from "@/domain/volumeP1";
 import { SCHEMA, serializeProjectPayload, validateImported } from "@/state/project";
 import fixtureJson from "./n6-fixture.json";
 
@@ -404,10 +405,18 @@ test("N6-A04 JSON rusak ditolak parser; data asal tidak berubah", () => {
 
 test("N6-A04 skema lebih baru ditolak validateImported dengan pesan versi", () => {
   const payload = JSON.parse(serializeProjectPayload(clone())) as { schema: number };
-  payload.schema = SCHEMA + 1;
+  payload.schema = VOLUME_SCHEMA + 1;
   const v = validateImported(payload);
   assert.equal(typeof v, "string");
   assert.match(v as string, /lebih baru/);
+});
+
+test("N6-A04 skema 7 tanpa multiRab ditolak secara eksplisit", () => {
+  const payload = JSON.parse(serializeProjectPayload(clone())) as { schema: number };
+  payload.schema = 7;
+  const result = validateImported(payload);
+  assert.equal(typeof result, "string");
+  assert.match(result as string, /multiRab/);
 });
 
 test("N6-A04 ID ganda ditangani lapisan impor: diganti unik + peringatan ganda (compute domain tidak menolak — F-13)", () => {
