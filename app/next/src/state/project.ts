@@ -1612,7 +1612,7 @@ export async function importProjectText(rawText: string, opts?: { sourcePath?: s
   projectStore.set({ projects: { ...s.projects, [np.id]: np }, order: [np.id, ...s.order], activeId: np.id, undo: [], redo: [], savedAt: { ...s.savedAt, [np.id]: Date.now() }, filePaths, log: s.log });
   if (!flushProjectVerified()) {
     const err = projectStore.persistState().error;
-    projectStore.set({ projects: s.projects, order: s.order, activeId: s.activeId, savedAt: s.savedAt, dirty: s.dirty, filePaths: s.filePaths, log: s.log, undo: [], redo: [] });
+    projectStore.set({ projects: s.projects, order: s.order, activeId: s.activeId, savedAt: s.savedAt, dirty: s.dirty, filePaths: s.filePaths, log: s.log, undo: s.undo, redo: s.redo });
     projectStore.flush();
     return { ok: false, message: `Impor dibatalkan: proyek tidak dapat disimpan terverifikasi${err ? ` (${err})` : ""} — tidak ada yang berubah`, warnings: v.warnings };
   }
