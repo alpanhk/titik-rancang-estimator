@@ -50,6 +50,8 @@ export interface O7Options {
   rekapOf?: (sheet: Project) => O7Rekap;
   /** Batas horizon kurva (minggu) agar data rusak tidak membengkakkan memori. */
   maxWeeks?: number;
+  /** Batasi analisis ke turunan node yang dipilih, tanpa memasukkan sheet aktif di luarnya. */
+  rootId?: string;
 }
 
 // ===================== Struktur data hasil =====================
@@ -479,14 +481,15 @@ function sheetMeta(p: Project, id: string): { area: string; locked: boolean } {
  * - Proyek/ID yang sama pada dua node tetap dijaga agar tidak dihitung dua kali
  *   (dua kunci sheets boleh berisi objek proyek yang sama tanpa ditolak validateMulti).
  */
-function collectSheets(p: Project): { refs: SheetRef[]; issues: O7Issue[] } {
+function collectSheets(p: Project, rootId?: string): { refs: SheetRef[]; issues: O7Issue[] } {
   const issues: O7Issue[] = [];
   const m = p.multiRab;
   if (m) for (const msg of validateMulti(p)) issues.push({ level: "error", code: "multi-tidak-sah", message: msg });
   let list: SheetO[];
   try {
-    list = listSheets(p);
+    list = listSheets(p, rootId);
   } catch (e) {
+    if (rootId !== undefined) return { refs: [], issues: [...issues, { level: "error", code: "cakupan-tidak-sah", message: `Cakupan jadwal tidak dapat dibaca (${e instanceof Error ? e.message : String(e)}).` }] };
     issues.push({ level: "error", code: "multi-rusak", message: `Daftar sheet tidak dapat dibaca (${e instanceof Error ? e.message : String(e)}); proyek akar ditampilkan sebagai satu sheet.` });
     list = [{ node: { id: p.id || "ROOT", parentId: null, kind: "rab", name: p.info?.name || "Proyek" }, project: p }];
   }
@@ -504,7 +507,7 @@ function collectSheets(p: Project): { refs: SheetRef[]; issues: O7Issue[] } {
     refs.push({ id: sh.node.id, node: sh.node, project: sh.project, path, area, locked: meta.locked, active });
   }
   // activeId tidak menunjuk RAB: proyek akar tetap tampil tepat sekali sebagai sheet aktif.
-  if (!refs.some((r) => r.active)) {
+  if (rootId === undefined && !refs.some((r) => r.active)) {
     const activeNode = m ? nodeMap.get(m.activeId) : undefined;
     issues.push({
       level: activeNode ? "error" : "warn",
@@ -562,7 +565,7 @@ const safeNum = (v: unknown): number => (finite(v) ? v : 0);
  * rencana/aktual, PV/EV/AC, dan daftar masalah. Murni: proyek tidak diubah.
  */
 export function kendaliO(p: Project, opts: O7Options = {}): O7Kendali {
-  const { refs, issues } = collectSheets(p);
+  const { refs, issues } = collectSheets(p, opts.rootId);
   const rekapOf = opts.rekapOf ?? defaultRekap;
   const maxWeeks = finite(opts.maxWeeks) && opts.maxWeeks > 0 ? Math.floor(opts.maxWeeks) : MAX_WEEKS_DEFAULT;
   interface Analyzed extends SheetRef {
@@ -756,7 +759,7 @@ export function kendaliO(p: Project, opts: O7Options = {}): O7Kendali {
   // rekapO men-dedup sheet berdasarkan IDENTITAS OBJEK Project (bukan project.id),
   // jadi bandingkan hanya bila jumlah sheet yang dihitung rekapO sama dengan
   // jumlah sheet di sini (sheet ganda sengaja tidak dihitung dua kali).
-  if (p.multiRab && !opts.rekapOf && !issues.some((i) => i.level === "error")) {
+  if (p.multiRab && opts.rootId === undefined && !opts.rekapOf && !issues.some((i) => i.level === "error")) {
     try {
       const tree = rekapO(p);
       const tol = Math.max(1, Math.abs(tree.dasar)) * 1e-9;

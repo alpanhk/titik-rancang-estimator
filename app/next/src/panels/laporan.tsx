@@ -166,7 +166,7 @@ export function LaporanDoc(_: PanelProps) {
   const p = useProject();
   const c = useComputed();
   const [type] = useUi("lap.type", "rab");
-  const [scheduleScope] = useUi<"aktif" | "semua">("lap.scheduleScope", "aktif");
+  const [scheduleScope] = useUi<string>("lap.scheduleScope", "aktif");
   // Setelan pratinjau cetak dokumen volume 08/09 (terpisah dari susunan kolom tampilan grid).
   const [volMode] = useUi("lap.volmode", "konvensional");
   const [volScope] = useUi("lap.volscope", "aktif");
@@ -324,7 +324,7 @@ export function LapParamPanel(_: PanelProps) {
   const c = useComputed();
   const ver = useVersionedSummary(p);
   const [type, setType] = useUi("lap.type", "rab");
-  const [scheduleScope, setScheduleScope] = useUi<"aktif" | "semua">("lap.scheduleScope", "aktif");
+  const [scheduleScope, setScheduleScope] = useUi<string>("lap.scheduleScope", "aktif");
   const [depth, setDepth] = useUi("lap.depth", 3);
   const [harga, setHarga] = useUi("lap.harga", true);
   const [paper, setPaper] = useUi("lap.paper", "A4");
@@ -361,9 +361,12 @@ export function LapParamPanel(_: PanelProps) {
         ))}
         {reportIdOf(type) === "29" && p.multiRab && (
           <label className="frm">Cakupan Kurva S
-            <select className="ni" value={scheduleScope} onChange={(event) => setScheduleScope(event.target.value === "semua" ? "semua" : "aktif")}>
+            <select className="ni" value={scheduleScope} onChange={(event) => setScheduleScope(event.target.value)}>
               <option value="aktif">RAB aktif</option>
+              <option value="gedung-aktif">Gedung aktif</option>
               <option value="semua">Seluruh proyek</option>
+              {scheduleScope.startsWith("gedung:") && !p.multiRab.nodes.some(n => n.kind === "gedung" && `gedung:${n.id}` === scheduleScope) && <option value={scheduleScope} disabled>Gedung sebelumnya tidak tersedia</option>}
+              {p.multiRab.nodes.filter(n => n.kind === "gedung").map(n => <option key={n.id} value={`gedung:${n.id}`}>Gedung: {n.name}</option>)}
             </select>
           </label>
         )}

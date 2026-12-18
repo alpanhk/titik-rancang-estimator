@@ -75,7 +75,7 @@ export interface ReportCtx {
   /** Minggu laporan efektif (reportWeekOf). */
   week: number;
   canon?: CanonReportData;
-  scheduleScope?: "aktif" | "semua";
+  scheduleScope?: string;
 }
 export type ReportBuilder = (ctx: ReportCtx) => ReportDoc;
 
