@@ -166,6 +166,7 @@ export function LaporanDoc(_: PanelProps) {
   const p = useProject();
   const c = useComputed();
   const [type] = useUi("lap.type", "rab");
+  const [scheduleScope] = useUi<"aktif" | "semua">("lap.scheduleScope", "aktif");
   // Setelan pratinjau cetak dokumen volume 08/09 (terpisah dari susunan kolom tampilan grid).
   const [volMode] = useUi("lap.volmode", "konvensional");
   const [volScope] = useUi("lap.volscope", "aktif");
@@ -223,7 +224,7 @@ export function LaporanDoc(_: PanelProps) {
       </>
     );
   } else if (type !== "need" && REPORT_BUILDERS[effId]) {
-    const doc60 = REPORT_BUILDERS[effId](ctxOf60(p, c));
+    const doc60 = REPORT_BUILDERS[effId]({ ...ctxOf60(p, c), scheduleScope });
     body = <Report60View doc={doc60} p={p} />;
   } else {
     const needs = resourceNeeds(p);
@@ -320,6 +321,7 @@ export function LapParamPanel(_: PanelProps) {
   const c = useComputed();
   const ver = useVersionedSummary(p);
   const [type, setType] = useUi("lap.type", "rab");
+  const [scheduleScope, setScheduleScope] = useUi<"aktif" | "semua">("lap.scheduleScope", "aktif");
   const [depth, setDepth] = useUi("lap.depth", 3);
   const [harga, setHarga] = useUi("lap.harga", true);
   const [paper, setPaper] = useUi("lap.paper", "A4");
@@ -354,6 +356,14 @@ export function LapParamPanel(_: PanelProps) {
             <span>{d}</span>
           </button>
         ))}
+        {reportIdOf(type) === "29" && p.multiRab && (
+          <label className="frm">Cakupan Kurva S
+            <select className="ni" value={scheduleScope} onChange={(event) => setScheduleScope(event.target.value === "semua" ? "semua" : "aktif")}>
+              <option value="aktif">RAB aktif</option>
+              <option value="semua">Seluruh proyek</option>
+            </select>
+          </label>
+        )}
         {isVolDoc && (
           <>
             <div className="sub-h">Format dokumen volume (08/09)</div>

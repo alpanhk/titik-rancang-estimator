@@ -330,7 +330,7 @@ async function csvExport() {
     const volBlockX = volumeFinalBlock(p);
     if (volBlockX) return toast(volBlockX);
     const effId = reportIdOf(lapType);
-    const ctx = ctxOf60(p, c);
+    const ctx = { ...ctxOf60(p, c), scheduleScope: getUi<"aktif" | "semua">("lap.scheduleScope", "aktif") };
     const docs = (lapType === "need" ? ["15", "16", "17"] : [effId]).map((id) => REPORT_BUILDERS[id]?.(ctx)).filter((d) => !!d);
     if (!docs.length) return toast("Builder laporan belum tersedia untuk jenis ini.");
     const held = docs.flatMap((d) => d!.blockers);

@@ -400,3 +400,17 @@ test("cakupan memisahkan Rp100.000 terjadwal dan Rp300.000 pekerjaan bebas", () 
   assert.equal(coverage.scheduled / coverage.budget, 0.25);
   assert.deepEqual(coverage.unscheduledItems.map((i) => i.itemId), ["FREE"]);
 });
+
+test("Dokumen 29 seluruh proyek memakai titik Kendali yang sama setelah pindah sheet", () => {
+  const a = mkSheet("PA", [{ id: "gA", start: 0, dur: 2, items: [{ qty: 1, price: 100000 }] }]);
+  const b = mkSheet("PA", [{ id: "gB", start: 0, dur: 4, items: [{ qty: 1, price: 300000 }] }]);
+  const p = multi(a, "RA", [node("RA", "rab", null, "A"), node("RB", "rab", null, "B")], { RB: b });
+  const build = (project: Project) => G4["29"]({ ...ctxOf60(project), scheduleScope: "semua" });
+  const doc = build(p);
+  assert.deepEqual(doc.blockers, []);
+  assert.deepEqual(doc.sections, build(switchSheet(p, "RB")).sections);
+  const rows = doc.sections[0].rows;
+  assert.equal(rows[2][2], 62.5);
+  assert.equal(rows.at(-1)?.[4], 400000);
+  assert.deepEqual(doc.sections[1].rows.map(row => row.slice(1)), [[100000, 100000, 0, 0], [300000, 300000, 0, 0]]);
+});

@@ -3,6 +3,7 @@
 // Tanpa total paralel; uang (Rp) boleh dijumlah, OH/crew tidak dicampur satuan lain.
 import { activities, ahspCalc, ohpPct, projectResources, sCurve, type Act } from "../compute";
 import { activityResources, calendarOf, cashFlow, fmtDate, weekDate, type ActivityResources } from "../integration";
+import { kendaliO } from "../multiO7";
 import { canonicalAnalysisForCode } from "../n3canonical";
 import { canonDirectAmount, canonGroupAmount, canonItemAmount, descendantItemRows, doc, heldSection, itemRows, scl, sumidx, type ReportBuilder, type ReportCtx } from "./contract";
 
@@ -188,6 +189,22 @@ const barChart: ReportBuilder = (ctx) => {
 const sCurveReport: ReportBuilder = (ctx) => {
   const title = "Kurva S rencana aktual";
   const purpose = "Kurva S kumulatif rencana dan aktual per minggu beserta nilai rencana (PV) dalam rupiah.";
+  if (ctx.scheduleScope === "semua" && ctx.p.multiRab) {
+    const k = kendaliO(ctx.p);
+    const blockers = k.issues.filter((i) => i.level === "error").map((i) => i.message);
+    if (!k.sheets.some((sheet) => sheet.activities > 0 && sheet.startDate)) blockers.push("Tidak ada RAB terjadwal dengan kalender yang sah.");
+    const coverage = k.coverage;
+    return doc(ctx, "29", title, "Pelaksanaan", purpose, [{
+      title: "Seluruh proyek — Kurva S lintas RAB",
+      note: "Bobot berdasarkan nilai RAB sebelum PPN. PV menunjukkan biaya langsung terjadwal. Pekerjaan belum terjadwal tidak diberi durasi otomatis.",
+      columns: [{ label: "Minggu", kind: "num" }, { label: "Tanggal mulai", kind: "date" }, { label: "Rencana kumulatif", kind: "pct" }, { label: "Aktual kumulatif", kind: "pct" }, { label: "PV kumulatif", kind: "money" }],
+      rows: k.points.map(pt => [pt.week, pt.startDate, pt.planPct, pt.progressPct, pt.planCost]),
+    }, {
+      title: "Cakupan jadwal per RAB (biaya langsung)",
+      columns: [{ label: "RAB" }, { label: "Anggaran", kind: "money" }, { label: "Terjadwal", kind: "money" }, { label: "Belum terjadwal", kind: "money" }, { label: "Pekerjaan belum terjadwal", kind: "num" }],
+      rows: coverage.map(c => [c.path, c.budget, c.scheduled, c.unscheduled, c.unscheduledItems.length]),
+    }], { blockers, signRole: signRoleOf(ctx), traces: k.issues.map(i => i.message) });
+  }
   const leaves = leavesOf(ctx);
   if (!leaves.length) {
     const msg = "Belum ada aktivitas terjadwal — buat jadwal dari WBS di panel Jadwal/Planning & CPM terlebih dahulu, lalu kurva S dapat dihitung.";
@@ -223,7 +240,7 @@ const sCurveReport: ReportBuilder = (ctx) => {
   ]);
   return doc(ctx, "29", title, "Pelaksanaan", purpose, [{
     title,
-    note: "Rencana % dari sCurve(p) (distribusi linear dalam aktivitas); Aktual % dari progres efektif — tanpa progres aktual tampil 0%.",
+    note: "Cakupan: RAB aktif. Rencana didistribusikan secara linear dalam aktivitas; tanpa progres aktual, aktual tampil 0%.",
     columns: [
       { label: "Minggu", kind: "num" },
       { label: "Rencana (% kumulatif)", kind: "pct", unit: "%" },
