@@ -83,3 +83,31 @@ Tidak ada perubahan kode produk pada putaran audit ini. Temuan berikut memperbar
 7. **P1 — Gerbang distribusi belum terlihat dalam checkout.** Tidak ditemukan workflow `.github` atau berkas `LICENSE` terlacak. Verifikasi pipeline rilis dan hak distribusi aset dengan pemilik, jangan menyimpulkan proyek tidak berlisensi hanya dari snapshot.
 
 Penilaian rilis tidak dinaikkan hanya karena cakupan tes lebih luas: P0 integritas tetap terbuka. Windows native, uji kegagalan disk, build installer bertanda tangan, alur desktop lintas monitor, aksesibilitas menyeluruh, dan validasi katalog pemilik masih belum diuji. Perbaikan pertama tetap Q1, kemudian isolasi cetak dan gerbang browser/desktop di atas. Artefak sintetis besar tidak ditambahkan ke Git.
+
+## Verifikasi lanjutan — kegagalan simpan web dan aksesibilitas
+
+Lingkungan: Chromium Linux, bundel `npm run bundle:desktop` disajikan lewat HTTP lokal, profil browser baru, viewport 1366×900, data sintetis. Audit dengan Puppeteer dan axe-core sementara; kode produksi tidak diubah. Uji browser ini tidak menyentuh berkas estimator milik pengguna.
+
+| Skenario | Status | Bukti dan batasan |
+|---|---|---|
+| Tambah pekerjaan → simpan otomatis → muat ulang | **Lulus** | Satu pekerjaan ada di proyek aktif dalam `tr.project.v1` dan bertahan setelah muat ulang. Dialog `beforeunload` muncul dan dikonfirmasi. Ini penyimpanan browser, bukan Save As ke berkas. |
+| Injeksi `QuotaExceededError` pada `Storage.prototype.setItem` khusus kunci proyek | **Lulus** | Setelah pekerjaan kedua ditambahkan, UI menampilkan `Gagal simpan`, dua pekerjaan tetap terlihat, dan string snapshot lama identik byte demi byte. Hanya penulisan kunci proyek yang diinjeksi; bukan uji disk fisik. |
+| Pulihkan penulis storage → `Ctrl+S` | **Lulus** | Dua pekerjaan terbaca kembali dari penyimpanan browser setelah mencoba simpan ulang; tidak ada galat JavaScript runtime pada alur ini. |
+| Permintaan jaringan saat boot dan mutasi RAB | **Lulus terbatas** | Tercatat hanya `/`, `/app.js`, dan `/app.css` ke origin lokal pada alur ini; bukan audit privasi/telemetri seluruh fitur. |
+| Axe WCAG 2.0/2.1 A dan AA pada worksheet awal | **Gagal** | Empat aturan, 13 kemunculan node lintas aturan; bukan 13 bug unik dan bukan audit screen reader lengkap. |
+
+### Aksesibilitas: empat temuan baru
+
+| Temuan | Dampak axe / kemunculan | Tindak lanjut |
+|---|---|---|
+| Struktur ARIA tidak memiliki anak dengan role yang diwajibkan, contoh `.rb-tabs` | Kritis / 2 | Cocokkan struktur tab dengan role aktual; uji fokus keyboard dan relasi tab-panel. |
+| Nilai atribut ARIA tidak valid pada `#multi-open` | Kritis / 1 | Pastikan state dan relasi ARIA valid untuk kondisi tertutup dan terbuka. |
+| Label visual tidak cocok dengan nama aksesibel, contoh tombol `rab.up` | Serius / 5 | Sertakan teks visual pada nama aksesibel agar navigasi suara dapat merujuk ke label yang terlihat. |
+| Elemen interaktif bersarang, contoh `.doc` | Serius / 5 | Pisahkan target interaksi dan pastikan urutan fokus tidak melewati kontrol. |
+
+### Matriks penutupan audit rilis
+
+- **Gagal / P0:** integritas referensi dan siklus, kesetaraan RAB–laporan untuk cache basi. Jalankan P9 lagi setelah perbaikan kode; jangan ubah ekspektasi kontrak.
+- **Gagal / P1:** isolasi print-media halaman utama, empat aturan aksesibilitas, dan suite CI rilis yang masih bergantung pada bukti historis. Ulangi PDF dengan pembaca independen dan uji tombol cetak/popup tersendiri, lalu ulangi axe dan validasi manual keyboard/screen reader pada panel kritis.
+- **Lulus terbatas:** browser startup, edit/autosave/reload, simulasi kuota dan retry, E2E katalog dengan IPC tiruan, serta benchmark domain. Tidak menutup gerbang native.
+- **Belum diuji:** build bersih dan instalasi Windows, simpan atomik/disk penuh/crash, round-trip skema lama pada berkas native, paritas TS–Rust dengan PDF/XLSX fisik, DPI/detach/monitor kedua, aksesibilitas screen reader, privasi lintas fitur, dan lisensi distribusi. Tetapkan mesin Windows dengan WebView2, toolchain Rust/Tauri, aset yang berhak didistribusikan, dan fixture sintetis sebelum eksekusi gerbang ini. Nilai rilis tetap sementara.
