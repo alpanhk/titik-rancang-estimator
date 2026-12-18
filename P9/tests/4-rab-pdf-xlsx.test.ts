@@ -325,11 +325,3 @@ test("BUKTI: evaluateTable menilai ulang rumus, evaluateTableA12 juga; itemVolum
   const sp = proj([{ id: "SI", level: 0, type: "item", name: "Basi", unit: "m²", volTables: [staleTable], activeVolTableId: "VT-S2" }]);
   assert.equal(compute(sp).byId.get("SI")!.volume, 8);
 });
-
-test("rekonsiliasi mempertahankan konteks proyek saat sheet sumber bukan sheet aktif", () => {
-  const other = listSheets(p).find(({ node }) => node.id !== p.multiRab!.activeId)!;
-  const switched = switchSheet(p, other.node.id);
-  const records = reconcileWithRab(switched, doc);
-  assert.equal(records.find((row) => row.itemId === "IA-4")?.rab, 2.5);
-  assert.equal(switched.multiRab?.activeId, other.node.id);
-});

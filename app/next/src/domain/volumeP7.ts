@@ -5,7 +5,6 @@
 // Tidak menghitung ulang rumus volume sendiri: hasil rincian memakai mesin domain/volume.ts
 // dan anti hitung ganda memakai aturan keluaran aktif volumeP1.itemVolumeSource.
 import { compute } from "./compute";
-import { switchSheet } from "./multiO";
 import type { Computed, Row } from "./compute";
 import { VOL_KINDS, volRowValue } from "./volume";
 import { hasItemRefs, resolveVolumeNode } from "./volumeA12";
@@ -766,8 +765,8 @@ export interface VolumeRabReconciliation {
 
 /**
  * Bandingkan volume dokumen 08 (detail) dengan volume RAB per pekerjaan.
- * Hitung RAB dengan sheet sumber aktif tanpa melepas konteks Multi-RAB.
- * Tidak menjumlahkan beda satuan: satu baris = satu item.
+ * RAB = compute(sheet).byId(item).volume apa adanya (belum memakai tabel fleksibel
+ * sampai wiring A12). Tidak menjumlahkan beda satuan: satu baris = satu item.
  */
 export function reconcileWithRab(p: Project, doc: VolumeDocModel): VolumeRabReconciliation[] {
   const viewById = new Map(sheetViews(p).map((v) => [v.sheetId, v]));
@@ -781,7 +780,7 @@ export function reconcileWithRab(p: Project, doc: VolumeDocModel): VolumeRabReco
       let c = cache.get(view.sheetId);
       if (!c) {
         try {
-          c = compute(switchSheet(p, view.sheetId));
+          c = compute(view.project);
           cache.set(view.sheetId, c);
         } catch {
           c = undefined;
@@ -801,7 +800,7 @@ export function reconcileWithRab(p: Project, doc: VolumeDocModel): VolumeRabReco
       note = "cocok dengan RAB";
       status = "cocok";
     } else if (g.sourceKind === "table") {
-      note = "keluaran tabel aktif berbeda dari volume RAB";
+      note = "dokumen memakai keluaran tabel aktif; RAB belum memakai tabel (wiring A12)";
       status = "beda";
     } else if (g.sourceKind === "qty") {
       note = "volume manual langsung";
