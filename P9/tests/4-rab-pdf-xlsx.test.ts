@@ -333,3 +333,16 @@ test("rekonsiliasi mempertahankan konteks proyek saat sheet sumber bukan sheet a
   assert.equal(records.find((row) => row.itemId === "IA-4")?.rab, 2.5);
   assert.equal(switched.multiRab?.activeId, other.node.id);
 });
+
+test("regresi: hasil evaluasi 35 dipakai rincian, subtotal, XLSX dan PDF tanpa menimpa cache", () => {
+  const sp = staleProject();
+  const sdoc = buildVolumeDoc(sp);
+  assert.equal(sdoc.groups[0].total, 35);
+  const sx = openXlsx(buildVolumeXlsx(sdoc));
+  const rows = sheetRows(sx.sheets[0].xml).filter((r) => r.row > 6 && textAt(r, 11).trim() !== "");
+  assert.equal(numberAt(rows[0], 10), 35);
+  const texts = pdfLines(pdfPositioned(buildVolumePdf(sdoc, { paper: "A4", orientation: "portrait" }))).flatMap((l) => l.items.map((i) => i.text));
+  assert.ok(texts.includes(fmtVolumeNumber(35, 6)));
+  assert.ok(!texts.includes(fmtVolumeNumber(999, 6)));
+  assert.ok(cellIssues(sp).some((i) => /kedaluwarsa/i.test(i.msg)));
+});
