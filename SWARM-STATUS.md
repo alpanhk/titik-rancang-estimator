@@ -44,3 +44,5 @@ Checkpoint kode **`ee8006d`**; lihat status mutakhir [STATUS-AUDIT.md](STATUS-AU
 ## Checkpoint lanjutan cetak/jadwal
 
 Dua jalur shell dipakai untuk typecheck/regresi dan Chromium. E2E 23/23 pada rerun setelah kegagalan snapshot save-before-reload diperjelas; tidak ada pekerja aktif. P1-02 lulus untuk skenario Chromium, P1-01 parsial melalui Dokumen 29 aktif/gabungan. Jalur kritis kini transaksi browser simultan, jadwal pekerjaan bebas, graph P4 dan Windows. Lihat TEST-RESULTS.md untuk bukti dan batasan.
+
+Cakupan Dokumen 29 diperluas pada `63d3cc8`; dua slot shell dipakai pada verifikasi integrasi. Kendali 25/25, termasuk baca balik XLSX. Berikutnya: jadwal pekerjaan bebas, PDF fisik/E2E pemilih, lalu transaksi browser simultan dan Windows. Tidak ada worker aktif.

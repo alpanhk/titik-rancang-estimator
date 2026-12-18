@@ -10,3 +10,7 @@
 - E2E Chromium `EDGE_PATH=<browser> PYTHONPATH=<direktori PyMuPDF> node tests/run-report-group.mjs tests/r2/qa-e2e.test.ts`: **23/23 cek**. PDF native-media 1 halaman, stress 5 halaman, tombol 1 halaman: angka Rp790.000,00 ada dan tidak ada penanda UI/halaman kosong. Dialog OS digantikan stub untuk tes tombol; tidak membuktikan Windows.
 - Saat dijalankan serentak dengan build berat, sebuah percobaan mengulang sebelum snapshot katalog terakhir benar-benar tersimpan dan gagal dari X13. Runner kini menunggu nilai harga dan revisi pada snapshot tersimpan sebelum reload dan tetap gagal bila prasyarat tidak tercapai; rerun terisolasi 23/23. Ini tidak menutup konkurensi penyimpanan.
 - `print-l6-a15` 15/15, Kendali 23/23, G4 14/14, P9 41/41. Typecheck dan kedua bundel berhasil. Tes native masih belum dijalankan.
+
+## Cakupan gedung Dokumen 29
+
+Kendali **25/25**, termasuk gedung aktif/terpilih, pergantian sheet aktif, referensi cakupan hilang, dan pembacaan kembali OOXML dengan pembaca independen. Kasus gedung B mulai 12 Januari dibanding A 5 Januari, B sendiri 50% pada minggu ke-2. G4 14/14, Kendali UI 1/1, P9 41/41 pada putaran integrasi. Typecheck dan kedua bundel lulus pada implementasi akhir. Tidak ada klaim PDF Dokumen 29, E2E UI cakupan, atau Windows pada putaran ini.

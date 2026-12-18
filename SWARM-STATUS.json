@@ -1,7 +1,7 @@
 {
   "branch": "arena/feffce3f-titik-rancang-estimator",
   "pr": 1,
-  "implementationCheckpoint": "39e94af",
+  "implementationCheckpoint": "63d3cc8",
   "workers": {
     "agents": 1,
     "subAgents": 0,
@@ -23,7 +23,7 @@
       "failed": 0
     },
     "kendali": {
-      "passed": 23,
+      "passed": 25,
       "failed": 0
     },
     "schemaN6": {
@@ -52,7 +52,7 @@
     "installer and authorized assets"
   ],
   "next": [
-    "Verify Document 29 physical export and implement building selection",
+    "Exercise Document 29 scope in browser and inspect the physical PDF",
     "Implement serialized asynchronous browser project transactions",
     "Map independent work to activities and share scope with Document 29"
   ],
