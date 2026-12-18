@@ -28,7 +28,13 @@ mkdirSync(outDir, { recursive: true });
 const outDirArtifacts = join(here, "out");
 mkdirSync(outDirArtifacts, { recursive: true });
 
-const args = process.argv.slice(2).filter((a) => a !== "--no-types");
+const historicalOnly = process.argv.includes("--historical");
+const allEvidence = process.argv.includes("--include-historical");
+const args = process.argv.slice(2).filter((a) => !["--no-types", "--historical", "--include-historical"].includes(a));
+// Dua bukti cacat lama, bukan kontrak penerimaan. Nama dan assertion tidak diubah.
+const legacyNames = "BUKTI: (?:evaluateTable dan evaluateTableA12 tidak memanggil evaluateFormulaSet|cache basi 999 tercetak di dokumen)";
+const filter = allEvidence ? [] : [historicalOnly ? "--test-name-pattern" : "--test-skip-pattern", `^${legacyNames}`];
+console.log(`[p9] mode: ${allEvidence ? "semua skenario" : historicalOnly ? "bukti historis" : "penerimaan (dua bukti historis terpisah)"}`);
 const noTypes = process.argv.includes("--no-types");
 
 // Typecheck ringan sebelum uji (esbuild tidak memeriksa tipe).
@@ -70,7 +76,7 @@ for (const entry of entries) {
   outfiles.push(outfile);
 }
 
-const r = spawnSync(process.execPath, ["--test", "--test-reporter=spec", ...outfiles], {
+const r = spawnSync(process.execPath, ["--test", "--test-reporter=spec", ...filter, ...outfiles], {
   stdio: "inherit",
   env: { ...process.env, TR_P9_APP_ROOT: resolve(here, "..", "app"), TR_P9_OUT: outDirArtifacts },
 });

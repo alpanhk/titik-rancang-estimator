@@ -1034,7 +1034,7 @@ function knownNamesOf(ctx: FormulaContext): Set<string> {
   return out;
 }
 
-function makeEnv(ctx: FormulaContext, lookup?: (key: string) => number | string | undefined): EvalEnv {
+function makeEnv(ctx: FormulaContext, lookup?: (key: string) => number | string | undefined, aliases?: ReadonlyMap<string, string>): EvalEnv {
   const mode = modeOf(ctx);
   const cell = (ref: CellRef): number | string | undefined => {
     if (ref.sheet) {
@@ -1052,7 +1052,8 @@ function makeEnv(ctx: FormulaContext, lookup?: (key: string) => number | string 
     mode,
     cell,
     param: (name) => {
-      const v = findOwn(ctx.params, name);
+      const target = aliases?.get(name.toUpperCase());
+      const v = target && lookup ? lookup(target) : findOwn(ctx.params, name);
       return typeof v === "number" ? v : undefined;
     },
     structured: (table, col) => {
@@ -1097,11 +1098,13 @@ function prepare(expr: string): string {
   return s;
 }
 
-function evaluateWith(expr: string, ctx: FormulaContext, lookup?: (key: string) => number | string | undefined): FormulaEvaluation {
+function evaluateWith(expr: string, ctx: FormulaContext, lookup?: (key: string) => number | string | undefined, aliases?: ReadonlyMap<string, string>): FormulaEvaluation {
   try {
     const src = prepare(expr);
-    const env = makeEnv(ctx, lookup);
-    const tokens = new Lexer(src, knownNamesOf(ctx), env.mode).tokenize();
+    const env = makeEnv(ctx, lookup, aliases);
+    const names = knownNamesOf(ctx);
+    for (const name of aliases?.keys() ?? []) names.add(name);
+    const tokens = new Lexer(src, names, env.mode).tokenize();
     const ast = new Parser(tokens).parse();
     const value = new Evaluator(env).eval(ast);
     if (isRange(value)) throw new FormulaError("hasil rumus berupa rentang, bukan angka");
@@ -1132,6 +1135,8 @@ export interface FormulaSetEntry {
   key: string;
   /** Ekspresi, mis. "=A1*2". */
   expr: string;
+  /** Alias nama kolom dalam baris sel ini, dipetakan ke alamat A1. */
+  aliases?: ReadonlyMap<string, string>;
 }
 
 export interface FormulaSetResult {
@@ -1149,8 +1154,8 @@ export interface FormulaSetResult {
  * kumpulan rumus dibaca dari `ctx.cells` apa adanya (teks tidak pernah dijalankan).
  */
 export function evaluateFormulaSet(entries: readonly FormulaSetEntry[], ctx: FormulaContext = {}): FormulaSetResult {
-  const exprs = new Map<string, string>();
-  for (const e of entries) exprs.set(normCellKey(e.key), e.expr);
+  const exprs = new Map<string, FormulaSetEntry>();
+  for (const e of entries) exprs.set(normCellKey(e.key), e);
   const results = new Map<string, FormulaEvaluation>();
   const cycles: string[][] = [];
   const cycleKeys = new Set<string>();
@@ -1188,7 +1193,7 @@ export function evaluateFormulaSet(entries: readonly FormulaSetEntry[], ctx: For
     }
     visiting.push(key);
     try {
-      const r = evaluateWith(expr, ctx, resolve);
+      const r = evaluateWith(expr.expr, ctx, resolve, expr.aliases);
       results.set(key, r);
       if (!r.ok) throw new FormulaError(r.error);
       return r.value;
@@ -1216,7 +1221,7 @@ export function evaluateFormulaSet(entries: readonly FormulaSetEntry[], ctx: For
  * dipertahankan; nilai hasil ada di `value` dan status di `status`/`msg`.
  * Kosong tidak pernah menjadi 0. Tidak mengubah objek masukan.
  */
-export function evaluateTableCell(cell: VolumeCell, column: VolumeColumn, ctx: FormulaContext = {}): VolumeCell {
+export function evaluateTableCell(cell: VolumeCell, column: VolumeColumn, ctx: FormulaContext = {}, evaluated?: FormulaEvaluation): VolumeCell {
   const out: VolumeCell = { ...(cell ?? {}) };
   if (!column || typeof column !== "object") return out;
   const raw = typeof out.raw === "string" ? out.raw : "";
@@ -1244,7 +1249,7 @@ export function evaluateTableCell(cell: VolumeCell, column: VolumeColumn, ctx: F
     case "number":
     case "percent":
     case "unit": {
-      const r = evaluateFormula(raw, ctx);
+      const r = evaluated ?? evaluateFormula(raw, ctx);
       if (!r.ok) {
         out.value = null;
         out.status = "error";

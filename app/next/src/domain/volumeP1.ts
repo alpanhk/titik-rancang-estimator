@@ -630,7 +630,7 @@ export function hasActiveTableOutput(item: WorkItem): boolean {
 
 const CELL_KEYS = new Set(["raw", "value", "dec", "unit", "refIds", "status", "msg"]);
 const COLUMN_KEYS = new Set(["id", "paramId", "name", "type", "unit", "dec", "width", "hidden", "locked", "options", "ref", "bim", "role"]);
-const TABLE_KEYS = new Set(["id", "name", "schema", "columns", "rows", "outputColumnId"]);
+const TABLE_KEYS = new Set(["id", "name", "schema", "columns", "rows", "outputColumnId", "formulaColumnOrder"]);
 
 function normalizeCellValue(raw: unknown, column: VolumeColumn): { ok: true; value: VolumeCell["value"] } | { ok: false; error: string } {
   if (raw === null) {
@@ -831,6 +831,16 @@ export function normalizeVolumeTable(raw: unknown): VolumeTable | string {
     rows.push({ id: r.id, cells });
   }
   const out: VolumeTable = { id: raw.id, name: raw.name.trim(), schema: VOLUME_TABLE_SCHEMA, columns, rows };
+  if (raw.formulaColumnOrder !== undefined) {
+    if (!Array.isArray(raw.formulaColumnOrder) || raw.formulaColumnOrder.length > 16384) return `tabel "${raw.id}": susunan alamat rumus tidak sah`;
+    const assigned = new Set<string>();
+    for (const id of raw.formulaColumnOrder) {
+      if (id === null) continue;
+      if (typeof id !== "string" || !colIds.has(id) || assigned.has(id)) return `tabel "${raw.id}": alamat kolom rumus tidak sah`;
+      assigned.add(id);
+    }
+    out.formulaColumnOrder = [...raw.formulaColumnOrder];
+  }
   if (raw.outputColumnId !== undefined) {
     if (!isStableId(raw.outputColumnId)) return `tabel "${raw.id}": outputColumnId tidak sah`;
     const col = columns.find((c) => c.id === raw.outputColumnId);
@@ -1141,6 +1151,7 @@ export function cloneVolumeTables(
       return { id: `${tid}-${r.id}`, cells };
     });
     const table: VolumeTable = { ...t, id: tid, columns, rows };
+    if (t.formulaColumnOrder) table.formulaColumnOrder = t.formulaColumnOrder.map((id) => id === null ? null : colMap.get(id) ?? null);
     if (t.outputColumnId && colMap.has(t.outputColumnId)) table.outputColumnId = colMap.get(t.outputColumnId);
     return table;
   });
