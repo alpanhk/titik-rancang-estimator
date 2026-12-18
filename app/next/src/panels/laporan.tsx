@@ -191,6 +191,7 @@ export function LaporanDoc(_: PanelProps) {
   const verErrs = ver.status === "ok" ? ver.response.issues.filter((i) => i.sev === "error") : [];
   const readiness = exportReadiness(p, { integrityErrors: finalErrs.length, versionedErrors: verErrs });
   let body = null;
+  let reportHeld = false;
   if (effId === "08" || effId === "09") {
     const volOpts: Partial<VolumeDocOptions> = {
       mode: volMode as VolumeDocMode,
@@ -202,6 +203,7 @@ export function LaporanDoc(_: PanelProps) {
       showSource: volSource,
     };
     const doc60 = effId === "08" ? backupVolumeWith(volOpts)(ctxOf60(p, c)) : rekapVolumeWith(volOpts)(ctxOf60(p, c));
+    reportHeld = doc60.blockers.length > 0;
     body = <Report60View doc={doc60} p={p} />;
   } else if (effId === "18") {
     body = <table><thead><KopRow cols={7} title={title} p={p} /><tr><th>Pekerjaan</th><th>Mark</th><th>Ø</th><th>Bentuk</th><th className="num">Panjang/btg</th><th className="num">Jumlah</th><th className="num">Berat (kg)</th></tr></thead><tbody>
@@ -225,6 +227,7 @@ export function LaporanDoc(_: PanelProps) {
     );
   } else if (type !== "need" && REPORT_BUILDERS[effId]) {
     const doc60 = REPORT_BUILDERS[effId]({ ...ctxOf60(p, c), scheduleScope });
+    reportHeld = doc60.blockers.length > 0;
     body = <Report60View doc={doc60} p={p} />;
   } else {
     const needs = resourceNeeds(p);
@@ -307,7 +310,7 @@ export function LaporanDoc(_: PanelProps) {
         </div>
       )}
       <div className="paper-wrap" ref={ref}>
-        <div className="paper" data-report-print={readiness.exportBlocked || volumeBlocked || ver.status !== "ok" ? "blocked" : "ready"}>
+        <div className="paper" data-report-print={readiness.exportBlocked || volumeBlocked || reportHeld || ver.status !== "ok" ? "blocked" : "ready"}>
           {body}
           <div className="sim">{reportFooterText(!!p.sample)}</div>
         </div>

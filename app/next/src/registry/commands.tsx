@@ -390,6 +390,7 @@ async function printReport() {
     if (volBlock) return toast(volBlock);
   }
   const el = document.querySelector<HTMLElement>(".paper");
+  if (el?.dataset.reportPrint === "blocked") return toast("Keluaran final ditahan. Periksa alasan pada pratinjau laporan.");
   if (!el) {
     openPanel("doc.laporan");
     toast("Pratinjau laporan dibuka — tekan Cetak sekali lagi untuk mencetak");
@@ -412,6 +413,7 @@ async function saveReportPdf() {
     if (volBlock) return toast(volBlock);
   }
   const el = document.querySelector<HTMLElement>(".paper");
+  if (el?.dataset.reportPrint === "blocked") return toast("Keluaran final ditahan. Periksa alasan pada pratinjau laporan.");
   if (!el) {
     openPanel("doc.laporan");
     toast("Pratinjau laporan dibuka — tekan Simpan PDF sekali lagi");
