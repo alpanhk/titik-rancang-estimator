@@ -27,3 +27,7 @@ Target minimal 38/38, tambahkan regresi baru tanpa menghapus, melemahkan atau me
 | Q10 | Selesaikan regresi O dan P, uji desktop nyata, build CLI dan GUI, hash, instalasi, input manual lintas gedung sampai cetak. Gunakan proyek sintetis di Arena. Pemilik memverifikasi data asli secara lokal. Dokumentasikan yang tertahan dan minta review. |
 
 Jangan klaim uji native dari simulasi web. Jangan mengganti aset produksi dengan simulasi ketika mengintegrasikan kembali. Setiap perbaikan yang memengaruhi data wajib diuji ulang pada versi lengkap sebelum rilis.
+
+## Checkpoint implementasi dan gerbang tersisa
+
+Status kini di [STATUS-AUDIT.md](STATUS-AUDIT.md) dan [SWARM-STATUS.md](SWARM-STATUS.md). P9 penerimaan 41/41; bukti historis dua tes dipertahankan terpisah. Ini bukan penyelesaian seluruh Q1–Q10; lanjutkan [CONTINUE.md](CONTINUE.md), dan jangan rilis sebelum [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md) dibuktikan.

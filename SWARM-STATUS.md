@@ -36,3 +36,7 @@ Kapasitas terukur: **2 CPU, RAM 3,8 GiB, tanpa swap**. Satu agen penulis; tidak 
 - Recovery: tes rollback awal memperlihatkan properti opsional `filePaths: undefined` dan timer store terbuka. Verifikasi diarahkan ke nilai sesi yang relevan dan interval fixture tidak menahan proses; undo/redo benar-benar dipanggil. Probe browser lama menunggu hasil hilang data; diganti probe yang memeriksa konflik dan data selamat.
 - Commit implementasi: `e6e15d8` T3, `a19e3eb` T5, `d010afb` rollback impor, **`d13bc06`** guard browser. Commit dokumentasi menyusul pada PR yang sama.
 - Berikutnya: T1/T2 dengan satu evaluator bersama dan range stabil; transaksi lintas tab yang benar-benar atomik; cakupan Jadwal/Kurva S; lalu gerbang Q2–Q10. Belum ada kelulusan akhir atau merge.
+
+## Pembaruan putaran berikutnya
+
+Checkpoint kode **`ee8006d`**; lihat status mutakhir [STATUS-AUDIT.md](STATUS-AUDIT.md), ringkasan terstruktur [SWARM-STATUS.json](SWARM-STATUS.json), dan [TEST-RESULTS.md](TEST-RESULTS.md). Dua slot shell dipakai paralel untuk kalkulasi, jadwal, tes browser, schema dan build; tidak ada sub-agent/worker tersisa. P9 penerimaan **41/41**, dua bukti lama lulus pada revisi historis dan gagal bila dipaksa terhadap kode baru. Jadwal cakupan, bahasa laporan, dan sebagian ARIA diverifikasi; rilis masih tertahan oleh Q9 simultan, referensi eksplisit, cakupan ekspor dan Windows. Tidak ada estimasi baru yang terukur untuk total pekerjaan.
