@@ -1,5 +1,6 @@
 "use client";
 // Pelaporan: pratinjau cetak, parameter laporan, dan dokumen Bantuan.
+import { useMemo } from "react";
 import { Download, Printer } from "lucide-react";
 import { cls } from "@/core/cls";
 import { fmt, rp, terbilang } from "@/core/format";
@@ -12,6 +13,7 @@ import { cellVal, type Cell, type Column, type ReportDoc } from "@/domain/report
 import type { Project } from "@/domain/types";
 import type { VolumeDocMode, VolumeDocOptions } from "@/domain/volumeP7";
 import { bbsLength, bbsTotal, bbsWeight, cashFlow, criticalPath, fmtDate, weekDate } from "@/domain/integration";
+import { validateFinal } from "@/domain/volumeP9";
 import { sheetViews } from "@/domain/volumeP1";
 import { exportBlockerSummary, exportReadiness } from "@/domain/revisionGuard";
 import { COMMANDS, runCmd } from "@/registry/commands";
@@ -174,6 +176,7 @@ export function LaporanDoc(_: PanelProps) {
   const [volSource] = useUi("lap.volsource", false);
   const ref = usePersistScroll(`lap:${type}`);
   const ver = useVersionedSummary(p);
+  const volumeBlocked = useMemo(() => p ? validateFinal(p).blocked : true, [p]);
   if (!p || !c) return null;
   const effId = reportIdOf(type);
   const title = type === "need" ? "Kebutuhan Sumber Daya" : (REPORT60_META.find((m) => m.id === effId)?.title ?? "");
@@ -303,7 +306,7 @@ export function LaporanDoc(_: PanelProps) {
         </div>
       )}
       <div className="paper-wrap" ref={ref}>
-        <div className="paper">
+        <div className="paper" data-report-print={readiness.exportBlocked || volumeBlocked || ver.status !== "ok" ? "blocked" : "ready"}>
           {body}
           <div className="sim">{reportFooterText(!!p.sample)}</div>
         </div>

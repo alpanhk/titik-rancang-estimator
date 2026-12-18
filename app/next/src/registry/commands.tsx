@@ -408,6 +408,8 @@ async function saveReportPdf() {
     const out = await versionedForExport(bp);
     const block = exportBlockMessage(out, "PDF");
     if (block) return toast(block);
+    const volBlock = volumeFinalBlock(bp);
+    if (volBlock) return toast(volBlock);
   }
   const el = document.querySelector<HTMLElement>(".paper");
   if (!el) {

@@ -312,6 +312,22 @@ body.is-resizing-y, body.is-resizing-y * { cursor: row-resize !important; user-s
 @page { size: A4 portrait; margin: 12mm 10mm; }
 @page a3 { size: A3 landscape; margin: 12mm; }
 @media print {
+  /* Cetak native (Ctrl+P/menu browser), tanpa mengganggu root cetak tombol aplikasi. */
+  html:has(.paper[data-report-print]),
+  body:not(:has(> #tr-print-root)):has(.paper[data-report-print]) {
+    width: auto !important; height: auto !important; min-height: 0 !important;
+    overflow: visible !important; background: white !important;
+  }
+  body:not(:has(> #tr-print-root)):has(.paper[data-report-print])
+    *:not(.paper[data-report-print]):not(.paper[data-report-print] *):not(:has(.paper[data-report-print])) {
+    display: none !important;
+  }
+  body:not(:has(> #tr-print-root)) :has(.paper[data-report-print]):not(.paper[data-report-print] *) {
+    display: block !important; position: static !important; transform: none !important;
+    width: auto !important; height: auto !important; min-height: 0 !important;
+    max-height: none !important; overflow: visible !important; border: 0 !important;
+  }
+  body:not(:has(> #tr-print-root)) .paper[data-report-print="blocked"] { display: none !important; }
   .paper { box-shadow: none !important; margin: 0 !important; width: auto !important; padding: 0 !important; }
   .paper thead { display: table-header-group; }
   .paper tfoot { display: table-footer-group; }
