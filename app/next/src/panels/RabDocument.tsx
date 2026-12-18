@@ -1658,8 +1658,8 @@ export function RabDocument(_: { panelId: string }) {
           className={cls("tbtn", (p.multiRab ? multiOpen : multiToolsOpen) && "on")}
           id="multi-open"
           data-testid="multi-open"
-          aria-pressed={p.multiRab ? multiOpen : multiToolsOpen}
-          aria-controls="multi-rab-drawer"
+          aria-expanded={p.multiRab ? multiOpen : multiToolsOpen}
+          aria-controls={p.multiRab ? (multiOpen ? "multi-rab-drawer" : undefined) : (multiToolsOpen ? "multi-tools-drawer" : undefined)}
           aria-label="Multi RAB"
           title="Multi RAB — Navigator Proyek (pohon, pekerjaan, parameter), tab sheet, alat (Alt+M)"
           onClick={() => {
