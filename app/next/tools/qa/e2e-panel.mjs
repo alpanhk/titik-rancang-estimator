@@ -43,10 +43,11 @@ rmSync(demoHtml, { force: true });
 if (!existsSync(demoHtml)) { check("X0-demo", false, "demo tidak dapat dibangun (resmi maupun QA)"); finish(2); }
 
 edgeExe = [
+  process.env.EDGE_PATH,
   "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
   "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
   "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-].find((p) => existsSync(p));
+].find((p) => p && existsSync(p));
 if (!edgeExe) { check("X0-edge", false, "Edge/Chrome tidak ditemukan"); finish(2); }
 
 // --- shim mesin kanonis untuk fixture next_compute ---
