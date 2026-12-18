@@ -805,16 +805,44 @@ export function refIssues(p: Project, g?: RefGraph): VolumeIssue[] {
     }
   });
 
+  // Dependensi agregasi resolver bukan referensi tersimpan. Tambahkan hanya pada
+  // traversal siklus, agar graf penghapusan tetap berisi tautan eksplisit saja.
+  const dependencies = (key: string): readonly string[] => {
+    const node = parseRefKey(key);
+    if (!node) return graph.out.get(key) ?? [];
+    if (node.kind === "sheet") {
+      return (index.sheetById.get(node.sheetId)?.project.items ?? [])
+        .map((item) => refKey(node.sheetId, "item", item.id));
+    }
+    if (node.kind === "item") {
+      const item = index.items.get(key)?.item;
+      const table = item ? activeVolumeTable(item) : undefined;
+      const out = table ? tableOutputColumn(table) : undefined;
+      if (table && out) return table.rows.map((row) => refKey(node.sheetId, "cell", cellRefId(node.id, table.id, row.id, out.id)));
+      return (item?.vol ?? []).map((row) => refKey(node.sheetId, "row", row.id));
+    }
+    if (node.kind === "row") {
+      const owner = index.rows.get(key)?.[0];
+      const table = owner?.table;
+      if (owner && table && owner.tableRow) {
+        const out = tableOutputColumn(table);
+        return (out ? [out] : table.columns.filter((col) => col.ref || col.type === "reference"))
+          .map((col) => refKey(node.sheetId, "cell", cellRefId(owner.itemId, table.id, owner.rowId, col.id)));
+      }
+    }
+    return graph.out.get(key) ?? [];
+  };
+
   // Siklus pada graph (DFS warna, tanpa rekursi).
   const color = new Map<string, 0 | 1 | 2>();
   const cycleDone = new Set<string>();
   for (const start of graph.nodes.keys()) {
     if (color.get(start)) continue;
     color.set(start, 1);
-    const stack: { n: string; i: number }[] = [{ n: start, i: 0 }];
+    const stack: { n: string; i: number; edges: readonly string[] }[] = [{ n: start, i: 0, edges: dependencies(start) }];
     while (stack.length) {
       const top = stack[stack.length - 1];
-      const next = (graph.out.get(top.n) ?? [])[top.i];
+      const next = top.edges[top.i];
       if (next === undefined) {
         color.set(top.n, 2);
         stack.pop();
@@ -829,7 +857,7 @@ export function refIssues(p: Project, g?: RefGraph): VolumeIssue[] {
         }
       } else if (c === 0) {
         color.set(next, 1);
-        stack.push({ n: next, i: 0 });
+        stack.push({ n: next, i: 0, edges: dependencies(next) });
       }
     }
   }

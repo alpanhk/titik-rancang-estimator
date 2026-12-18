@@ -120,3 +120,13 @@ test("kontrak: refIssues melaporkan siklus lintas gedung yang sama dengan resolv
   const issues = refIssues(p, g);
   assert.ok(issues.some((i) => i.code === "VOL-REF-CYCLE"), `refIssues tidak melihat siklus item->baris->item: ${JSON.stringify(issues)}`);
 });
+
+test("refIssues mengikuti agregasi sheet tanpa menambah sisi penghapusan eksplisit", () => {
+  const p = multiTwoBuildings();
+  const ib = p.multiRab!.sheets[SHEET_B].items.find((x) => x.id === "IB-1")!;
+  ib.vol = [{ id: "VB-SHEET", ket: "kembali ke sheet sendiri", kind: "n", n: 1, ref: { kind: "sheet", id: SHEET_B } }];
+  const g = buildRefGraph(p);
+  const before = [...g.out].map(([key, edges]) => [key, [...edges]]);
+  assert.ok(refIssues(p, g).some((i) => i.code === "VOL-REF-CYCLE" && i.sheetId === SHEET_B));
+  assert.deepEqual([...g.out], before);
+});
