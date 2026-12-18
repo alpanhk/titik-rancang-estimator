@@ -40,3 +40,7 @@ Kapasitas terukur: **2 CPU, RAM 3,8 GiB, tanpa swap**. Satu agen penulis; tidak 
 ## Pembaruan putaran berikutnya
 
 Checkpoint kode **`ee8006d`**; lihat status mutakhir [STATUS-AUDIT.md](STATUS-AUDIT.md), ringkasan terstruktur [SWARM-STATUS.json](SWARM-STATUS.json), dan [TEST-RESULTS.md](TEST-RESULTS.md). Dua slot shell dipakai paralel untuk kalkulasi, jadwal, tes browser, schema dan build; tidak ada sub-agent/worker tersisa. P9 penerimaan **41/41**, dua bukti lama lulus pada revisi historis dan gagal bila dipaksa terhadap kode baru. Jadwal cakupan, bahasa laporan, dan sebagian ARIA diverifikasi; rilis masih tertahan oleh Q9 simultan, referensi eksplisit, cakupan ekspor dan Windows. Tidak ada estimasi baru yang terukur untuk total pekerjaan.
+
+## Checkpoint lanjutan cetak/jadwal
+
+Dua jalur shell dipakai untuk typecheck/regresi dan Chromium. E2E 23/23 pada rerun setelah kegagalan snapshot save-before-reload diperjelas; tidak ada pekerja aktif. P1-02 lulus untuk skenario Chromium, P1-01 parsial melalui Dokumen 29 aktif/gabungan. Jalur kritis kini transaksi browser simultan, jadwal pekerjaan bebas, graph P4 dan Windows. Lihat TEST-RESULTS.md untuk bukti dan batasan.

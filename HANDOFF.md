@@ -17,3 +17,7 @@ Impor yang gagal kini memulihkan undo/redo. Jalankan `node tests/run-report-grou
 ## Checkpoint setelah A1, siklus tabel, dan cakupan jadwal
 
 Repo `alpanhk/titik-rancang-estimator`, cabang Arena aktif, PR #1; kode `ee8006d`. [ARCHITECTURE.md](ARCHITECTURE.md) memetakan alur. [CONTINUE.md](CONTINUE.md) memuat tugas berikutnya dan file pemilik. `node P9/run.mjs` kini **41/41 penerimaan**; `--include-historical` memperlihatkan dua kontrak bukti lama yang tidak kompatibel dengan hasil benar. Saring dengan `--test-skip-pattern` karena filter nama negatif ikut cocok dengan suite berkas di Node 22. Bukti asli 2/2 diuji pada arsip `aac304f`. Masih terbuka paritas Rust, graph P4, konflik tab simultan, cakupan Dokumen 29 dan isolasi print. Lihat [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md) untuk Windows yang belum dijalankan.
+
+## Cetak dan Dokumen 29
+
+`0731ac3` isolasi cetak browser + verifikator fisik PyMuPDF; `21f3d8c` Kurva S gabungan pada Dokumen 29; `d670293` gerbang blocker final. Chromium 23/23 setelah menunggu snapshot autosave terverifikasi, P9 41/41, Kendali 23/23. Prioritas berikutnya: konflik tab simultan, pemetaan jadwal item bebas dan cakupan per gedung, paritas jalur referensi eksplisit, serta Windows native. Lihat STATUS-AUDIT.md dan TEST-RESULTS.md.
