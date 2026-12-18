@@ -411,7 +411,7 @@ export const rekapVolumeWith = (opts: Partial<VolumeDocOptions> = {}): ReportBui
   const shown = mode === "ringkas" ? rec.filter((r) => r.status !== "cocok") : rec;
   sections.push({
     title: "Rekonsiliasi dokumen 08 vs RAB per pekerjaan",
-    note: "Satu baris per item. RAB = compute() saat ini; bila RAB belum memakai tabel fleksibel (wiring A12) selisih dijelaskan di catatan, bukan disembunyikan.",
+    note: "Satu baris per pekerjaan. Volume RAB dibandingkan dengan jumlah rincian; selisih ditampilkan pada kolom catatan.",
     columns: [col("Sheet", "text"), col("No", "text"), col("Uraian", "text"), col("Sat", "text"), col("Volume RAB", "num"), col("Volume Dok 08", "num"), col("Selisih", "num"), col("Catatan", "text")],
     rows: shown.map((r) => [sheetName.get(r.sheetId ?? "") ?? "", r.no ?? "", r.name ?? r.itemId, r.unit ?? "", r.rab, r.detail, r.delta, r.note]),
   });
