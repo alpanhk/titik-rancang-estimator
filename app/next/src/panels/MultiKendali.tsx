@@ -162,6 +162,10 @@ export function MultiKendali({ p }: { p: Project }) {
   const batas = tampilSemua ? terfilter.length : 80;
   const daftar = terfilter.slice(0, batas);
   const t = k.totals;
+  const coverageTotals = k.coverage.reduce((acc, c) => ({
+    budget: acc.budget + c.budget, scheduled: acc.scheduled + c.scheduled,
+    unscheduled: acc.unscheduled + c.unscheduled, count: acc.count + c.unscheduledItems.length,
+  }), { budget: 0, scheduled: 0, unscheduled: 0, count: 0 });
   const sheetDetail = detailId ? sheetMap.get(detailId) : undefined;
 
   const geser = (d: number) => setWeek(Math.max(0, Math.min(k.horizon, k.week + d)));
@@ -242,7 +246,9 @@ export function MultiKendali({ p }: { p: Project }) {
         </div>
 
         <details open={k.coverage.some((c) => c.unscheduledItems.length > 0)}>
-          <summary>Cakupan jadwal (biaya langsung): {k.coverage.reduce((n, c) => n + c.unscheduledItems.length, 0)} pekerjaan belum terjadwal</summary>
+          <summary>Cakupan jadwal (biaya langsung): {coverageTotals.count} pekerjaan belum terjadwal</summary>
+          <p>Anggaran {uang(coverageTotals.budget)} · terjadwal {uang(coverageTotals.scheduled)} · belum terjadwal {uang(coverageTotals.unscheduled)} · cakupan {coverageTotals.budget > 0 ? pct(coverageTotals.scheduled / coverageTotals.budget * 100) : "—"}</p>
+          {k.coverage.length !== k.sheets.length && <p role="alert">Sebagian RAB gagal dihitung; jumlah cakupan belum lengkap.</p>}
           {k.coverage.map((c) => <div key={c.sheetId}>
             <b>{c.path}</b>: anggaran {uang(c.budget)} · terjadwal {uang(c.scheduled)} · belum terjadwal {uang(c.unscheduled)} · cakupan {c.budget > 0 ? pct(c.scheduled / c.budget * 100) : "—"}
             {c.unscheduledItems.length > 0 && <ul>{c.unscheduledItems.slice(0, 50).map((item) => <li key={item.itemId}>{item.name} — {uang(item.amount)} ({item.reason})</li>)}</ul>}
