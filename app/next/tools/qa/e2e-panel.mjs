@@ -310,12 +310,13 @@ try {
   check("X9b-tutup-fokus", reopened && focusAfterX === "DIV.rab-scroll", `sesudah tombol X tutup: fokus=${focusAfterX} jejak=${JSON.stringify(focusTrailX)} (kriteria menetap di .rab-scroll)`);
 
   // --- simpan-buka: reload, priceOv + revision + jejak utuh ---
+  const persistedBeforeReload = await poll(`(()=>{const p=JSON.parse(localStorage.getItem('tr.project.v1')||'{}').projects?.['QA-E2E'];return p?.priceOv?.['SYN-M']===4000 && (p.revision??0)>=1;})()`, 12000, "simpan otomatis sebelum reload");
   await client.send("Page.reload", {});
   await poll(`!!document.querySelector('.app') && document.querySelectorAll('[data-row]').length>0`, 60000, "muat ulang akhir");
   const footFinal = await pollFoot(790000, 30000);
   const lsFinal = await ev(`(()=>{try{const p=JSON.parse(localStorage.getItem('tr.project.v1')||'{}');const pr=p.projects?.['QA-E2E'];return pr?{ov:pr.priceOv||null,rev:pr.revision??null,traces:(pr.priceTraces||[]).map(t=>({r:t.resourceId,after:t.effectiveAfter}))}:null;}catch(e){return null;}})()`);
   const trOk = lsFinal && lsFinal.ov && lsFinal.ov["SYN-M"] === 4000 && (lsFinal.rev ?? 0) >= 1 && (lsFinal.traces || []).some((t) => t.r === "SYN-M" && t.after === 4000);
-  check("X13-simpan-buka", footFinal && trOk, `Jumlah=${await footJumlah()} tersimpan=${JSON.stringify(lsFinal)}`);
+  check("X13-simpan-buka", persistedBeforeReload && footFinal && trOk, `tersimpan sebelum reload=${persistedBeforeReload}; Jumlah=${await footJumlah()} tersimpan=${JSON.stringify(lsFinal)}`);
 
   // --- tampilan 1920x1080 ---
   await client.send("Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
