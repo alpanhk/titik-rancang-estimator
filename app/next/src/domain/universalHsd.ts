@@ -185,11 +185,13 @@ function entryUsable(e: UniversalEntry): boolean {
 interface RefIndex {
   byIdentity: Map<string, UniversalEntry[]>;
   byCodeIdentity: Map<string, UniversalEntry[]>;
+  byLegacyId: Map<string, UniversalEntry[]>;
 }
 
 function indexRefs(refs: readonly UniversalEntry[]): RefIndex {
   const byIdentity = new Map<string, UniversalEntry[]>();
   const byCodeIdentity = new Map<string, UniversalEntry[]>();
+  const byLegacyId = new Map<string, UniversalEntry[]>();
   const add = (m: Map<string, UniversalEntry[]>, k: string, e: UniversalEntry) => {
     const list = m.get(k) ?? [];
     list.push(e);
@@ -199,8 +201,9 @@ function indexRefs(refs: readonly UniversalEntry[]): RefIndex {
     if (!validEntry(e)) continue;
     add(byIdentity, identityKey(e), e);
     add(byCodeIdentity, codeKey(e), e);
+    if (e.legacyId) add(byLegacyId, e.legacyId, e);
   }
-  return { byIdentity, byCodeIdentity };
+  return { byIdentity, byCodeIdentity, byLegacyId };
 }
 
 function uniqueEntries(list: readonly UniversalEntry[]): UniversalEntry[] {
@@ -229,13 +232,23 @@ function masterIdentityOf(r: Resource): Resource | null {
  * - ID master dengan identitas berbeda (mis. L01 bernama Mandor) dikarantina: tidak
  *   pernah jatuh ke pencocokan nama ke kode lain.
  * - Kecocokan memakai identitas (jenis+satuan+nama); ID tidak pernah cukup.
+ * - Alias ID eksplisit (legacyId referensi = ID sumber daya) hanya dipakai bila nama
+ *   proyek bukan identitas master lain dan jenis+satuan cocok; lihat aliasTargets.
  */
 export function universalOf(r: Resource, refs?: readonly UniversalEntry[]): { code: string; ref: string } | null {
   if (!r || typeof r !== "object" || !isKind(r.kind) || !r.name || !r.unit) return null;
+  const index = indexRefs(referenceOrLoad(refs));
   const master = RES_MAP.get(r.id);
-  if (master && !sameIdentity(master, r)) return null;
-  const candidates = uniqueEntries((indexRefs(referenceOrLoad(refs)).byIdentity.get(identityKey(r)) ?? []).filter(entryUsable))
-    .filter((e) => !master || !e.legacyId || e.legacyId === r.id);
+  let candidates: UniversalEntry[];
+  if (master && !sameIdentity(master, r)) {
+    if (masterNameConflicts(r).length) return null;
+    candidates = uniqueEntries((index.byLegacyId.get(r.id) ?? []).filter(entryUsable))
+      .filter((e) => e.kind === r.kind && normalizeIdentityUnit(e.unit) === normalizeIdentityUnit(r.unit));
+    if (!candidates.length) return null;
+  } else {
+    candidates = uniqueEntries((index.byIdentity.get(identityKey(r)) ?? []).filter(entryUsable))
+      .filter((e) => !master || !e.legacyId || e.legacyId === r.id);
+  }
   const mapped = new Map<string, { code: string; ref: string }>();
   for (const e of candidates) mapped.set(`${e.code}\u0000${e.ref}`, { code: e.code, ref: e.ref });
   return mapped.size === 1 ? [...mapped.values()][0] : null;
@@ -261,6 +274,32 @@ function effectiveResources(p: Project): Resource[] {
 
 function identityTargets(p: Project, e: UniversalEntry): Resource[] {
   return effectiveResources(p).filter((r) => sameIdentity(r, e));
+}
+
+/** Master lain (ID berbeda) yang memakai nama sama dengan r; mis. "Mandor" juga milik L07. */
+function masterNameConflicts(r: Resource): string[] {
+  return RESOURCES
+    .filter((m) => m.id !== r.id && normalizeIdentityText(m.name) === normalizeIdentityText(r.name))
+    .map((m) => `${m.id} ${m.name}`);
+}
+
+/**
+ * Sasaran alias ID eksplisit: referensi ber-legacyId sama dengan ID sumber daya proyek,
+ * tetapi namanya berbeda. Syarat: jenis dan satuan sama, nama proyek bukan identitas
+ * master lain (tidak diam-diam menggabungkan sumber daya berbeda), dan identitas itu
+ * tidak dipakai sumber daya lain di proyek (tidak ambigu). Selalu dilaporkan pada
+ * catatan baris/jejak, bukan penggabungan senyap.
+ */
+function aliasTargets(p: Project, e: UniversalEntry): Resource[] {
+  if (!e.legacyId) return [];
+  const all = effectiveResources(p);
+  return all.filter((r) =>
+    r.id === e.legacyId
+    && r.kind === e.kind
+    && normalizeIdentityUnit(r.unit) === normalizeIdentityUnit(e.unit)
+    && masterNameConflicts(r).length === 0
+    && !all.some((o) => o.id !== r.id && sameIdentity(o, r)),
+  );
 }
 
 // ---------- sumber daya TRDB (Database Titik Rancang) ----------
@@ -636,7 +675,9 @@ function resolveDocument(p: Project, text: string, refs: readonly UniversalEntry
       return;
     }
     const entry = candidates[0];
-    const targets = identityTargets(p, entry);
+    const exact = identityTargets(p, entry);
+    const aliased = exact.length ? [] : aliasTargets(p, entry);
+    const targets = exact.length ? exact : aliased;
     if (!targets.length) {
       res.errors.push(`${at}: sumber daya ${entry.code} (${entry.kind} · ${entry.unit} · ${entry.name}) tidak ada di proyek`);
       return;
@@ -650,9 +691,18 @@ function resolveDocument(p: Project, text: string, refs: readonly UniversalEntry
       res.errors.push(`${at}: identitas ${entry.code} (${entry.kind} · ${entry.unit} · ${entry.name}) hanya cocok dengan sumber TRDB ${targets[0].id} — pakai baris bersumber Database`);
       return;
     }
+    const target = targets[0];
+    const alias = !exact.length;
+    const aliasNote = alias ? `alias ID ${entry.legacyId}: nama proyek "${target.name}" ≠ referensi "${entry.name}"` : "";
     commit(
-      { target: targets[0], code: entry.code, name: entry.name, unit: entry.unit, sourceLocator: entry.ref, trdb: false },
-      value, sourceId, note, at,
+      {
+        target, code: entry.code,
+        name: alias ? target.name : entry.name,
+        unit: alias ? target.unit : entry.unit,
+        sourceLocator: alias ? `${entry.ref} · alias ${entry.legacyId}` : entry.ref,
+        trdb: false,
+      },
+      value, sourceId, [note, aliasNote].filter(Boolean).join(" · "), at,
     );
   });
 

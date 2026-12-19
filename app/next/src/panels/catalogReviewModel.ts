@@ -557,6 +557,7 @@ export function previewCatalogApply(p: Project, rowIds: string[], choice: Catalo
       unit: choice.resource.unit,
       name: choice.resource.name,
       kind: asKind(choice.resource.resourceKind),
+      spec: choice.resource.spec,
       origin: choice.origin,
       explicit: choice.replaceExisting === true,
       observationId: choice.observationId,

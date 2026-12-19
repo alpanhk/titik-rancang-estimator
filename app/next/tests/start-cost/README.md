@@ -74,8 +74,8 @@ total override = (3×4.000 + 0,25×80.000)×10 + 2×50.000 = 420.000
 | M01-09 | Pemetaan eksplisit M01 (jalur keputusan) | `priceOv.M01` 4.000 (bukan `SSH-SEMEN`); total 345.000→420.000; jejak `M01`/`SSH-SEMEN`; revisi 1 | SAMA |
 | M01-10 | Manual M01 lalu pilihan eksplisit | tanpa eksplisit ditolak “manual”; eksplisit diterima | SAMA |
 | M01-11 | Satuan keputusan `OH` | ditolak dengan alasan satuan | SAMA |
-| M01-12 | **Temuan P1-04**: keputusan eksplisit M01 bernama “Semen Portland proyek” | kontrak: lengkap | **TEMUAN** — ditolak `Identitas M01 tidak cocok: nama keputusan "Semen Portland proyek" ≠ master "Semen Portland"` |
-| M01-13 | **Temuan P1-04**: baris TR-HSD `M.01` pada proyek yang M01-nya bernama “Semen Portland proyek” | kontrak: 1 baris, `priceOv.M01` 4.000 | **TEMUAN** — 0 baris; “sumber daya M.01 (bahan · kg · Semen Portland) tidak ada di proyek” |
+| M01-12 | Nama sumber daya proyek pada keputusan eksplisit M01 | lengkap; `priceOv.M01` 4.000; ID/nama proyek tetap | SAMA (diselesaikan P1-04) |
+| M01-13 | Baris TR-HSD `M.01` pada proyek yang M01-nya bernama “Semen Portland proyek” | 1 baris, `priceOv.M01` 4.000, alias ID dicatat di jejak | SAMA (diselesaikan P1-04) |
 
 ## Probe suite terkait pada HEAD ini
 
@@ -83,12 +83,11 @@ Dijalankan terpisah dari artefak; dicatat apa adanya, bukan bagian dari kelulusa
 
 | Perintah | Exit | Hasil |
 |---|---|---|
-| `node tests/run-report-group.mjs tests/r2/p2-aktual-2.test.ts` | 1 | 3/5 lulus; 2 kasus M01 gagal karena nama proyek “Semen Portland proyek” dibandingkan dengan master “Semen Portland” (akar yang sama dengan M01-12) |
+| `node tests/run-report-group.mjs tests/r2/p2-aktual-2.test.ts` | 0 | 5/5 lulus setelah P1-04 (sebelumnya 3/5; dua kasus M01 berhenti pada validasi identitas) |
 | `node tests/run-report-group.mjs tests/r2/universal-hsd.test.ts` | 1 | 27/28 lulus; satu-satunya kegagalan pada referensi A1 sintetis (`UJI01`), bukan kasus M01 |
 
 ## Batas
 
 - Bukan uji UI/browser/native Windows; tidak menggantikan P9, E2E, atau Q10.
 - Peta ini memakai fixture sintetis kecil, bukan seluruh matriks multi-gedung.
-- Temuan KS-08, M01-12, dan M01-13 adalah cacat kontrak yang terukur. Peta ini
-  tidak memperbaikinya dan tidak menyatakan produk lulus.
+- Temuan KS-08 masih merupakan cacat kontrak terukur. M01-12 dan M01-13 diselesaikan P1-04; kasusnya kini memaku kontrak yang berlaku (bukan TEMUAN). Peta ini tidak menyatakan produk lulus.

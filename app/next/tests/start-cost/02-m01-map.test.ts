@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { M01_PREVIEW_OPTS, M01_MASTER_PRICE, M01_OVERRIDE, M01_BASE_TOTAL, M01_OVERRIDE_TOTAL, m01Decision, m01Doc, m01Pin, m01Project, m01Refs } from "./fixtures";
-import { sama, temuan } from "./map";
+import { sama } from "./map";
 import { RES_MAP } from "../../src/data/master";
 import { compute } from "../../src/domain/compute";
 import { applyApproved, previewApply } from "../../src/domain/catalogProject";
@@ -115,32 +115,32 @@ test("M01-11 satuan keputusan berbeda (OH) ditolak", () => {
   sama("M01-11.alasanSatuan", true, /satuan/i.test(salah.decisions[0].reason ?? ""));
 });
 
-test("M01-12 TEMUAN P1-04: nama sumber daya proyek menolak pemetaan eksplisit ke M01", () => {
+test("M01-12 P1-04 selesai: nama sumber daya proyek diterima sebagai identitas M01", () => {
   const p = m01Project();
-  // Jalur keputusan tanpa ID katalog asal: identitas M01 diklaim dari nama proyek,
-  // lalu dibandingkan juga dengan master M01 (nama berbeda).
+  // Jalur keputusan tanpa ID katalog asal: identitas M01 diklaim dari nama proyek.
+  // Sumber daya proyek (custom) adalah otoritas identitas untuk ID itu; master
+  // ber-ID sama hanya asal-usul, bukan identitas tandingan.
   const built = previewApply(p, ["row-A"], [m01Decision({ catalogResourceId: undefined, name: "Semen Portland proyek" })], M01_PREVIEW_OPTS);
-  temuan(
-    "M01-12",
-    { lengkap: true, alasan: "tidak ada" },
-    { lengkap: built.complete, alasan: built.decisions[0].reason },
-    "nama proyek 'Semen Portland proyek' dibandingkan juga dengan master 'Semen Portland'",
-  );
-  sama("M01-12.lengkap", false, built.complete);
-  sama("M01-12.alasanIdentitas", true, /Identitas M01 tidak cocok/.test(built.decisions[0].reason ?? ""));
+  sama("M01-12.lengkap", true, built.complete);
+  sama("M01-12.tanpaGalatIdentitas", false, /Identitas M01 tidak cocok/.test(built.decisions[0]?.reason ?? ""));
+  const ap = applyApproved(p, built);
+  sama("M01-12.terapkanOk", true, ap.ok);
+  if (!ap.ok) return;
+  sama("M01-12.priceOvM01", M01_OVERRIDE, ap.project.priceOv?.M01);
+  sama("M01-12.idDipertahankan", "M01", ap.project.customResources?.find((r) => r.id === "M01")?.id);
+  sama("M01-12.namaDipertahankan", "Semen Portland proyek", ap.project.customResources?.find((r) => r.id === "M01")?.name);
 });
 
-test("M01-13 TEMUAN P1-04: baris TR-HSD M.01 tidak menemukan M01 proyek yang bernama beda", () => {
+test("M01-13 P1-04 selesai: baris TR-HSD M.01 memetakan ke M01 proyek lewat alias ID eksplisit", () => {
   const refs = m01Refs();
   const p = m01Project(); // custom M01 menutupi master dengan nama "Semen Portland proyek"
   const pv = previewUniversal(p, m01Doc(M01_OVERRIDE), { refs, at: AT });
-  temuan(
-    "M01-13",
-    { baris: 1, priceOvM01: M01_OVERRIDE },
-    { baris: pv.rows.length, galat: pv.errors },
-    "identitas target dicari dari nama/ satuan entri; M01 proyek bernama lain tidak dikenali",
-  );
-  sama("M01-13.baris", 0, pv.rows.length);
-  sama("M01-13.galatTidakAda", true, pv.errors.some((e) => /tidak ada di proyek/.test(e)));
-  sama("M01-13.applyTanpaPerubahan", true, applyUniversal(p, m01Doc(M01_OVERRIDE), { refs, at: AT }) === p);
+  sama("M01-13.baris", 1, pv.rows.length);
+  sama("M01-13.galat", [], pv.errors);
+  sama("M01-13.targetM01", "M01", pv.rows[0]?.id);
+  sama("M01-13.aliasDicatat", true, /alias ID M01/.test(pv.rows[0]?.note ?? ""));
+  const p2 = applyUniversal(p, m01Doc(M01_OVERRIDE), { refs, at: AT });
+  sama("M01-13.priceOvM01", M01_OVERRIDE, p2.priceOv?.M01);
+  sama("M01-13.namaProyekDipertahankan", "Semen Portland proyek", p2.customResources?.find((r) => r.id === "M01")?.name);
+  sama("M01-13.jejakAlias", true, /alias ID M01/.test(p2.priceTraces?.[0]?.reason ?? ""));
 });

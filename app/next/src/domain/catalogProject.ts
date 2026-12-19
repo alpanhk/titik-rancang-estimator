@@ -42,6 +42,8 @@ export interface PriceDecisionInput {
   unit?: string;
   name?: string;
   kind?: ResourceKind;
+  /** Spesifikasi yang diklaim keputusan (mis. "OPC 50 kg"); dibandingkan dengan metadata katalog. */
+  spec?: string;
   source?: string;
   origin?: PriceOrigin;
   explicit?: boolean;
@@ -243,27 +245,32 @@ function resourceInfoOf(p: Project, d: PriceDecisionInput, opts?: PreviewOptions
 }
 
 function knownUnitOf(p: Project, resourceId: string, opts?: PreviewOptions): string | undefined {
-  const fromOpts = opts?.resources?.find((r) => r.id === resourceId);
-  return fromOpts?.unit ?? p.customResources?.find((r) => r.id === resourceId)?.unit ?? RES_MAP.get(resourceId)?.unit;
+  // Otoritas lokal (custom) lebih dulu: metadata katalog tidak boleh menimpa satuan proyek.
+  return p.customResources?.find((r) => r.id === resourceId)?.unit
+    ?? opts?.resources?.find((r) => r.id === resourceId)?.unit
+    ?? RES_MAP.get(resourceId)?.unit;
 }
 
 /**
- * Identitas yang DIKLAIM keputusan (nama/jenis/satuan eksplisit) harus cocok dengan
- * identitas yang sah untuk ID target: master, custom, dan metadata katalog. Normalisasi
- * sempit: beda kapitalisasi dan m3/m³ diterima; titik kode, OH/OJ, jenis dan nama
- * berbeda tetap ditolak. Pemetaan eksplisit dari ID katalog lain membawa identitas ID
- * asal, jadi klaim itu tidak dibandingkan dengan target (target tetap dikunci di
- * buildCandidate). Tidak pernah memetakan lewat kode/ID saja.
+ * Identitas yang DIKLAIM keputusan (nama/jenis/satuan/spesifikasi eksplisit) harus cocok
+ * dengan identitas EFEKTIF untuk ID target: sumber daya proyek (custom) yang menimpa master
+ * pada ID yang sama, atau master bila proyek tidak menimpanya. Master ber-ID sama adalah
+ * asal-usul (lineage), bukan identitas tandingan: nama proyek boleh berbeda asalkan bukan
+ * identitas master lain (aturan alias yang sama dengan universalHsd). Metadata katalog
+ * untuk ID yang sama ikut diperiksa (spesifikasi hanya ada di sana). Normalisasi sempit:
+ * beda kapitalisasi dan m3/m³ diterima; titik kode, OH/OJ, jenis dan nama berbeda tetap
+ * ditolak. Pemetaan eksplisit dari ID katalog lain membawa identitas ID asal, jadi klaim
+ * itu tidak dibandingkan dengan target (target tetap dikunci di buildCandidate).
  */
 function decisionIdentityProblem(project: Project, d: PriceDecisionInput, opts?: PreviewOptions): string | null {
   const { targetId: rid, originId } = decisionTargetOf(d);
   if (!rid) return null;
   if (originId !== rid) return null;
-  const authorities: { label: string; r: { name?: string; unit?: string; kind?: string } }[] = [];
-  const master = RES_MAP.get(rid);
-  if (master) authorities.push({ label: "master", r: master });
   const custom = project.customResources?.find((r) => r.id === rid);
-  if (custom) authorities.push({ label: "custom", r: custom });
+  const master = RES_MAP.get(rid);
+  const effective = custom ?? master;
+  const authorities: { label: string; r: { name?: string; unit?: string; kind?: string; spec?: string } }[] = [];
+  if (effective) authorities.push({ label: custom ? "sumber daya proyek" : "master", r: effective });
   for (const r of opts?.resources ?? []) if (r.id === rid) authorities.push({ label: "katalog", r });
   for (const { label, r } of authorities) {
     if (d.name && r.name && normalizeIdentityText(d.name) !== normalizeIdentityText(r.name)) {
@@ -274,6 +281,9 @@ function decisionIdentityProblem(project: Project, d: PriceDecisionInput, opts?:
     }
     if (d.kind && r.kind && d.kind !== r.kind) {
       return `Identitas ${rid} tidak cocok: jenis keputusan "${d.kind}" ≠ ${label} "${r.kind}"`;
+    }
+    if (d.spec && r.spec && normalizeIdentityText(d.spec) !== normalizeIdentityText(r.spec)) {
+      return `Identitas ${rid} tidak cocok: spesifikasi keputusan "${d.spec}" ≠ ${label} "${r.spec}"`;
     }
   }
   return null;

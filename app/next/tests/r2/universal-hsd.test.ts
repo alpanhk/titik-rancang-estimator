@@ -466,3 +466,155 @@ test("setUniversalReference: validasi masukan dan referensi terpasang dipakai bi
   assert.deepEqual(universalOf(RES_MAP.get("L01")!), { code: "U.01", ref: REF[0].ref });
   setUniversalReference([]);
 });
+
+// ---------- P1-04 · kontrak identitas sumber daya ----------
+// ID sumber daya adalah kunci stabil; nama proyek boleh berbeda dari referensi selama
+// tidak mengklaim identitas master lain. Kode universal, satuan, klasifikasi, wilayah,
+// periode dan sumber tetap diperiksa. Validasi tidak dilonggarkan untuk ID tanpa sumber
+// daya proyek yang menimpanya.
+
+const M01_REF: UniversalEntry[] = [
+  { code: "M.01", kind: "bahan", name: "Semen Portland", unit: "kg", legacyId: "M01", ref: "UJI-SE47|bidang:C|kode:M.01|hal:30" },
+];
+const M01_CUSTOM: Resource = { id: "M01", kind: "bahan", name: "Semen Portland proyek", unit: "kg", price: 1500 };
+const m01Row = (over: Record<string, unknown> = {}) => ({
+  code: "M.01", kind: "bahan", name: "Semen Portland", unit: "kg", value: 4000,
+  sourceId: "bahan:0001", note: "hsd", ...over,
+});
+const m01Project = (opts: {
+  priceOv?: Record<string, number>;
+  snapshotProyek?: SnapshotProyek;
+  revision?: number;
+  items?: Project["items"];
+} = {}): Project =>
+  makeProject({
+    customResources: [M01_CUSTOM],
+    items: [{ id: "row-A", type: "item", level: 1, name: "Pasangan semen", unit: "m²", qty: 10, ahsp: "B.01" }],
+    ...opts,
+  });
+
+test("P1-04 alias M01: ID eksplisit dipakai saat nama proyek berbeda; ID, kode, nama, satuan, wilayah, periode, sumber terjaga", () => {
+  const p = m01Project();
+  const pv = previewUniversal(p, doc([m01Row()]), { refs: M01_REF, at: AT });
+  assert.deepEqual(pv.errors, []);
+  assert.equal(pv.rows.length, 1);
+  assert.equal(pv.rows[0].id, "M01", "Resource ID proyek");
+  assert.equal(pv.rows[0].code, "M.01", "kode universal");
+  assert.equal(pv.rows[0].name, "Semen Portland proyek", "nama aktual proyek dipakai apa adanya");
+  assert.match(pv.rows[0].note, /alias ID M01/, "alias dilaporkan, bukan penggabungan senyap");
+  assert.equal(pv.rows[0].unit, "kg", "satuan");
+
+  const p2 = applyUniversal(p, doc([m01Row()]), { refs: M01_REF, at: AT });
+  assert.notEqual(p2, p);
+  assert.equal(p.priceOv, undefined, "proyek asal tidak berubah (dasar undo)");
+  assert.equal(p2.priceOv?.M01, 4000);
+  assert.equal(p2.revision, 1);
+  const t = p2.priceTraces![0];
+  assert.equal(t.resourceId, "M01");
+  assert.equal(t.region, "3374", "wilayah pada jejak");
+  assert.equal(t.period, "2026", "periode pada jejak");
+  assert.equal(t.sourceId, "bahan:0001", "sumber pada jejak");
+  assert.equal(t.unit, "kg");
+  assert.equal(t.origin, "manual");
+  assert.match(t.sourceLocator ?? "", /alias M01/);
+  assert.equal(p2.customResources?.find((r) => r.id === "M01")?.name, "Semen Portland proyek", "nama/ID proyek tidak ditulis ulang");
+});
+
+test("P1-04 tanpa penggabungan senyap: nama yang mengklaim identitas master lain ditolak", () => {
+  // "Mandor" adalah identitas master L07; ID M01 tidak boleh menyerobotnya.
+  const p = makeProject({ customResources: [{ id: "M01", kind: "bahan", name: "Mandor", unit: "kg", price: 1500 }] });
+  const pv = previewUniversal(p, doc([m01Row()]), { refs: M01_REF, at: AT });
+  hasError(pv, "tidak ada di proyek");
+  assert.equal(applyUniversal(p, doc([m01Row()]), { refs: M01_REF, at: AT }), p);
+  assert.equal(universalOf({ id: "M01", kind: "bahan", name: "Mandor", unit: "kg", price: 1 }, M01_REF), null);
+});
+
+test("P1-04 satuan dan klasifikasi alias wajib sama; identitas ganda ditolak", () => {
+  const docM01 = doc([m01Row()]);
+  const salahSatuan = makeProject({ customResources: [{ ...M01_CUSTOM, unit: "sak" }] });
+  hasError(previewUniversal(salahSatuan, docM01, { refs: M01_REF, at: AT }), "tidak ada di proyek");
+
+  const salahJenis = makeProject({ customResources: [{ ...M01_CUSTOM, kind: "upah" }] });
+  hasError(previewUniversal(salahJenis, docM01, { refs: M01_REF, at: AT }), "tidak ada di proyek");
+
+  const ganda = makeProject({ customResources: [M01_CUSTOM, { id: "C-M01", kind: "bahan", name: "Semen Portland proyek", unit: "kg", price: 1600 }] });
+  hasError(previewUniversal(ganda, docM01, { refs: M01_REF, at: AT }), "tidak ada di proyek");
+});
+
+test("P1-04 perlindungan manual/pin benar-benar berjalan SESUDAH validasi pemetaan berhasil", () => {
+  const manual = m01Project({ priceOv: { M01: 9999 } });
+  const pvManual = previewUniversal(manual, doc([m01Row()]), { refs: M01_REF, at: AT });
+  assert.ok(!pvManual.errors.some((e) => /Identitas|tidak ada di proyek/.test(e)), `validasi identitas harus lolos dulu: ${pvManual.errors.join(" | ")}`);
+  assert.ok(pvManual.errors.some((e) => /harga manual/i.test(e)), pvManual.errors.join(" | "));
+  assert.equal(applyUniversal(manual, doc([m01Row()]), { refs: M01_REF, at: AT }), manual);
+
+  const pinned = m01Project({ snapshotProyek: pin("M01", 1200) });
+  const pvPin = previewUniversal(pinned, doc([m01Row()]), { refs: M01_REF, at: AT });
+  assert.ok(!pvPin.errors.some((e) => /Identitas|tidak ada di proyek/.test(e)), pvPin.errors.join(" | "));
+  assert.ok(pvPin.errors.some((e) => /terkunci pin/i.test(e)), pvPin.errors.join(" | "));
+  assert.equal(applyUniversal(pinned, doc([m01Row()]), { refs: M01_REF, at: AT }), pinned);
+});
+
+test("P1-04 wilayah/periode dokumen tetap diverifikasi sebelum baris dipetakan", () => {
+  const p = m01Project();
+  const salahWilayah = previewUniversal(p, doc([m01Row()], { area: "Kota Jakarta" }), { refs: M01_REF, at: AT });
+  hasError(salahWilayah, "Area");
+  assert.equal(applyUniversal(p, doc([m01Row()], { area: "Kota Jakarta" }), { refs: M01_REF, at: AT }), p);
+  const salahPeriode = previewUniversal(p, doc([m01Row()], { period: "2025" }), { refs: M01_REF, at: AT });
+  hasError(salahPeriode, "2025");
+  assert.equal(applyUniversal(p, doc([m01Row()], { period: "2025" }), { refs: M01_REF, at: AT }), p);
+});
+
+test("P1-04 keputusan: custom adalah otoritas identitas, tetapi master tetap otoritas bila tidak ada custom", () => {
+  const base: PriceDecisionInput = {
+    resourceId: "M01", rowIds: ["row-A"], state: "ready", effective: 4000,
+    unit: "kg", name: "Semen Portland proyek", kind: "bahan",
+    origin: "catalog", verificationStatus: "verified", context: { catalogVersion: "UJI-1" },
+  };
+  const p = m01Project();
+  const denganCustom = previewApply(p, ["row-A"], [base], { catalogVersion: "UJI-1" });
+  assert.equal(denganCustom.decisions[0].state, "ready", JSON.stringify(denganCustom.decisions[0]));
+  assert.equal(denganCustom.complete, true);
+  const ap = applyApproved(p, denganCustom);
+  assert.equal(ap.ok, true);
+  if (ap.ok) assert.equal(ap.project.priceOv?.M01, 4000);
+
+  // Tanpa sumber daya proyek: master M01 bernama "Semen Portland" tetap menolak nama lain.
+  const tanpaCustom = previewApply(makeProject(), ["row-1"], [{ ...base, rowIds: ["row-1"] }], { catalogVersion: "UJI-1" });
+  assert.equal(tanpaCustom.decisions[0].state, "blocked");
+  assert.match(tanpaCustom.decisions[0].reason ?? "", /Identitas M01 tidak cocok/);
+});
+
+test("P1-04 spesifikasi: spesifikasi keputusan dibandingkan dengan metadata katalog (normalisasi sempit)", () => {
+  const p = m01Project();
+  const base: PriceDecisionInput = {
+    resourceId: "M01", rowIds: ["row-A"], state: "ready", effective: 4000,
+    unit: "kg", name: "Semen Portland proyek", kind: "bahan", spec: "OPC 50 kg",
+    origin: "catalog", verificationStatus: "verified", context: { catalogVersion: "UJI-1" },
+  };
+  const opts = { catalogVersion: "UJI-1", resources: [{ id: "M01", name: "Semen Portland proyek", unit: "kg", kind: "bahan", spec: "PPC" }] };
+  const beda = previewApply(p, ["row-A"], [base], opts);
+  assert.equal(beda.decisions[0].state, "blocked");
+  assert.match(beda.decisions[0].reason ?? "", /spesifikasi/i);
+  const sama = previewApply(p, ["row-A"], [{ ...base, spec: "opc 50 KG" }], { ...opts, resources: [{ id: "M01", name: "Semen Portland proyek", unit: "kg", kind: "bahan", spec: "OPC 50 kg" }] });
+  assert.equal(sama.decisions[0].state, "ready", JSON.stringify(sama.decisions[0]));
+});
+
+test("P1-04 kunci stabil: applyApproved menghasilkan proyek baru (satu transaksi) tanpa mengubah proyek asal", () => {
+  const p = m01Project({ revision: 2 });
+  const base: PriceDecisionInput = {
+    resourceId: "M01", rowIds: ["row-A"], state: "ready", effective: 4000,
+    unit: "kg", name: "Semen Portland proyek", kind: "bahan",
+    origin: "catalog", verificationStatus: "verified", context: { catalogVersion: "UJI-1" },
+  };
+  const cs = previewApply(p, ["row-A"], [base], { catalogVersion: "UJI-1" });
+  assert.equal(cs.complete, true, JSON.stringify(cs.decisions));
+  const res = applyApproved(p, cs);
+  assert.equal(res.ok, true);
+  if (!res.ok) return;
+  assert.notEqual(res.project, p);
+  assert.equal(res.project.revision, 3);
+  assert.equal(p.revision, 2, "proyek asal tetap (dasar undo)");
+  assert.equal(p.priceOv, undefined);
+  assert.equal(res.project.customResources?.find((r) => r.id === "M01")?.id, "M01");
+});
