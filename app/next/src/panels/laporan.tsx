@@ -11,6 +11,7 @@ import { REPORT_BUILDERS, REPORT60_META, ctxOf60, reportIdOf, reportKeyOf } from
 import { backupVolumeWith, rekapVolumeWith } from "@/domain/reports/g1";
 import { cellVal, type Cell, type Column, type ReportDoc } from "@/domain/reports/contract";
 import type { Project } from "@/domain/types";
+import { VOLUME_DOC_COLUMNS } from "@/domain/volumeP7";
 import type { VolumeDocMode, VolumeDocOptions } from "@/domain/volumeP7";
 import { bbsLength, bbsTotal, bbsWeight, cashFlow, criticalPath, fmtDate, weekDate } from "@/domain/integration";
 import { validateFinal } from "@/domain/volumeP9";
@@ -27,6 +28,7 @@ import { SimTag, type PanelProps } from "./common";
 import { EvmReportView } from "./EvmReport";
 import { reportFooterText } from "./exportFiles";
 import { HarianInputs } from "./HarianInputs";
+import { ScheduleScopeSelect, SCHEDULE_SCOPE_DEFAULT, SCHEDULE_SCOPE_KEY } from "./scheduleScope";
 
 /** Daftar pemilih Laporan yang sama, kini 60 ID terikat Dokumen60 (kunci lama dipertahankan pada 8 jenis lama). */
 const TYPES: [string, string, string][] = REPORT60_META.map((m) => [reportKeyOf(m.id), m.title, `${m.id} · ${m.phase}`]);
@@ -166,7 +168,7 @@ export function LaporanDoc(_: PanelProps) {
   const p = useProject();
   const c = useComputed();
   const [type] = useUi("lap.type", "rab");
-  const [scheduleScope] = useUi<string>("lap.scheduleScope", "aktif");
+  const [scheduleScope] = useUi<string>(SCHEDULE_SCOPE_KEY, SCHEDULE_SCOPE_DEFAULT);
   // Setelan pratinjau cetak dokumen volume 08/09 (terpisah dari susunan kolom tampilan grid).
   const [volMode] = useUi("lap.volmode", "konvensional");
   const [volScope] = useUi("lap.volscope", "aktif");
@@ -175,6 +177,7 @@ export function LaporanDoc(_: PanelProps) {
   const [volDrawing] = useUi("lap.voldrawing", true);
   const [volFormula] = useUi("lap.volformula", false);
   const [volSource] = useUi("lap.volsource", false);
+  const [volHideCols] = useUi("lap.volcolumns.hidden", "");
   const ref = usePersistScroll(`lap:${type}`);
   const ver = useVersionedSummary(p);
   const volumeBlocked = useMemo(() => p ? validateFinal(p).blocked : true, [p]);
@@ -193,9 +196,11 @@ export function LaporanDoc(_: PanelProps) {
   let body = null;
   let reportHeld = false;
   if (effId === "08" || effId === "09") {
+    const hiddenCols = new Set(String(volHideCols).split(",").filter(Boolean));
     const volOpts: Partial<VolumeDocOptions> = {
       mode: volMode as VolumeDocMode,
       ...(volScope === "semua" ? { scope: { sheetIds: sheetViews(p).map((v) => v.sheetId) } } : {}),
+      ...(hiddenCols.size ? { columns: VOLUME_DOC_COLUMNS.filter((c) => !hiddenCols.has(c)) } : {}),
       showGrid: volGrid,
       showFloor: volFloor,
       showDrawing: volDrawing,
@@ -324,7 +329,7 @@ export function LapParamPanel(_: PanelProps) {
   const c = useComputed();
   const ver = useVersionedSummary(p);
   const [type, setType] = useUi("lap.type", "rab");
-  const [scheduleScope, setScheduleScope] = useUi<string>("lap.scheduleScope", "aktif");
+  const [scheduleScope, setScheduleScope] = useUi<string>(SCHEDULE_SCOPE_KEY, SCHEDULE_SCOPE_DEFAULT);
   const [depth, setDepth] = useUi("lap.depth", 3);
   const [harga, setHarga] = useUi("lap.harga", true);
   const [paper, setPaper] = useUi("lap.paper", "A4");
@@ -339,8 +344,17 @@ export function LapParamPanel(_: PanelProps) {
   const [volDrawing, setVolDrawing] = useUi("lap.voldrawing", true);
   const [volFormula, setVolFormula] = useUi("lap.volformula", false);
   const [volSource, setVolSource] = useUi("lap.volsource", false);
+  const [volHideCols, setVolHideCols] = useUi("lap.volcolumns.hidden", "");
   if (!p || !c) return null;
   const isVolDoc = reportIdOf(type) === "08" || reportIdOf(type) === "09";
+  // Format kustom Q7: pilih kolom parameter yang dicetak. Minimal satu kolom selalu tersisa.
+  const hiddenCols = new Set(String(volHideCols).split(",").filter(Boolean));
+  const toggleVolColumn = (c: string): void => {
+    const next = new Set(hiddenCols);
+    if (next.has(c)) next.delete(c);
+    else if (VOLUME_DOC_COLUMNS.length - next.size > 1) next.add(c);
+    setVolHideCols([...next].join(","));
+  };
   return (
     <div className="pan">
       <div className="pan-body pad">
@@ -361,13 +375,7 @@ export function LapParamPanel(_: PanelProps) {
         ))}
         {reportIdOf(type) === "29" && p.multiRab && (
           <label className="frm">Cakupan Kurva S
-            <select className="ni" value={scheduleScope} onChange={(event) => setScheduleScope(event.target.value)}>
-              <option value="aktif">RAB aktif</option>
-              <option value="gedung-aktif">Gedung aktif</option>
-              <option value="semua">Seluruh proyek</option>
-              {scheduleScope.startsWith("gedung:") && !p.multiRab.nodes.some(n => n.kind === "gedung" && `gedung:${n.id}` === scheduleScope) && <option value={scheduleScope} disabled>Gedung sebelumnya tidak tersedia</option>}
-              {p.multiRab.nodes.filter(n => n.kind === "gedung").map(n => <option key={n.id} value={`gedung:${n.id}`}>Gedung: {n.name}</option>)}
-            </select>
+            <ScheduleScopeSelect p={p} value={scheduleScope} onChange={setScheduleScope} testId="lap-cakupan-kurva-s" />
           </label>
         )}
         {isVolDoc && (
@@ -377,6 +385,7 @@ export function LapParamPanel(_: PanelProps) {
               <label>Mode</label>
               <select
                 className="ni"
+                aria-label="Mode dokumen volume"
                 value={volMode}
                 onChange={(e) => {
                   const m = e.target.value;
@@ -391,7 +400,7 @@ export function LapParamPanel(_: PanelProps) {
                 <option value="ringkas">Ringkas</option>
               </select>
               <label>Lingkup sheet</label>
-              <select className="ni" value={volScope} onChange={(e) => setVolScope(e.target.value)}>
+              <select className="ni" aria-label="Lingkup sheet volume" value={volScope} onChange={(e) => setVolScope(e.target.value)}>
                 <option value="aktif">Sheet aktif</option>
                 <option value="semua">Semua sheet</option>
               </select>
@@ -411,6 +420,23 @@ export function LapParamPanel(_: PanelProps) {
               <label className="chk">
                 <input type="checkbox" checked={volSource} onChange={(e) => setVolSource(e.target.checked)} /> sumber / ID
               </label>
+              <label>Kolom dicetak</label>
+              <div className="vol-cols" data-vol-doc-columns>
+                {VOLUME_DOC_COLUMNS.map((c) => {
+                  const shown = !hiddenCols.has(c);
+                  return (
+                    <label className="chk" key={c}>
+                      <input
+                        type="checkbox"
+                        checked={shown}
+                        disabled={shown && VOLUME_DOC_COLUMNS.length - hiddenCols.size <= 1}
+                        onChange={() => toggleVolColumn(c)}
+                      />{" "}
+                      {c}
+                    </label>
+                  );
+                })}
+              </div>
               <p className="muted" data-vol-doc-note>
                 Setelan ini hanya untuk pratinjau cetak 08/09 (dan ekspor A8) — bukan susunan kolom tampilan grid Rincian Volume.
               </p>
@@ -420,7 +446,7 @@ export function LapParamPanel(_: PanelProps) {
         <div className="sub-h">Parameter</div>
         <div className="frm">
           <label>Kedalaman RAB</label>
-          <select className="ni" value={depth} onChange={(e) => setDepth(Number(e.target.value))}>
+          <select className="ni" aria-label="Kedalaman RAB" value={depth} onChange={(e) => setDepth(Number(e.target.value))}>
             <option value={1}>Bab saja</option>
             <option value={2}>Bab + sub bab</option>
             <option value={3}>Lengkap sampai pekerjaan</option>
@@ -430,7 +456,7 @@ export function LapParamPanel(_: PanelProps) {
             <input type="checkbox" checked={harga} onChange={(e) => setHarga(e.target.checked)} /> tampilkan kolom
           </label>
           <label>Kertas cetak</label>
-          <select className="ni" value={paper} onChange={(e) => setPaper(e.target.value)}>
+          <select className="ni" aria-label="Kertas cetak" value={paper} onChange={(e) => setPaper(e.target.value)}>
             <option value="A4">A4</option>
             <option value="F4">F4 (Folio)</option>
             <option value="A3">A3</option>
@@ -439,13 +465,13 @@ export function LapParamPanel(_: PanelProps) {
           {String(paper).toLowerCase() === "custom" && (
             <>
               <label>Lebar (mm)</label>
-              <input className="ni" type="number" value={paperW} onChange={(e) => setPaperW(Number(e.target.value))} />
+              <input className="ni" aria-label="Lebar kertas (mm)" type="number" value={paperW} onChange={(e) => setPaperW(Number(e.target.value))} />
               <label>Tinggi (mm)</label>
-              <input className="ni" type="number" value={paperH} onChange={(e) => setPaperH(Number(e.target.value))} />
+              <input className="ni" aria-label="Tinggi kertas (mm)" type="number" value={paperH} onChange={(e) => setPaperH(Number(e.target.value))} />
             </>
           )}
           <label>Orientasi</label>
-          <select className="ni" value={orient} onChange={(e) => setOrient(e.target.value)}>
+          <select className="ni" aria-label="Orientasi kertas" value={orient} onChange={(e) => setOrient(e.target.value)}>
             <option value="portrait">Potret</option>
             <option value="landscape">Lanskap</option>
           </select>

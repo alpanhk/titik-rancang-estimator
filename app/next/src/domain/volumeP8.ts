@@ -12,8 +12,8 @@
 import { crc32, colLetter } from "@/domain/reports/xlsxEmit";
 import { textWidth, wrapTextLines } from "@/panels/printPdf";
 import { paperDimsMm } from "@/panels/exportFiles";
-import { defaultVolumeDocOptions, fmtVolumeNumber, flattenVolumeDoc, normalizeVolumeDocOptions, volumeDocCells, VOLUME_DOC_COLUMNS } from "@/domain/volumeP7";
-import type { VolumeDocBlock, VolumeDocModel, VolumeDocOptions, VolumeDocRow } from "@/domain/volumeP7";
+import { defaultVolumeDocOptions, fmtVolumeNumber, flattenVolumeDoc, normalizeVolumeDocOptions, volumeDocCellsFor, VOLUME_DOC_COLUMNS } from "@/domain/volumeP7";
+import type { VolumeDocBlock, VolumeDocColumn, VolumeDocModel, VolumeDocOptions, VolumeDocRow } from "@/domain/volumeP7";
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
@@ -301,12 +301,17 @@ function sheetXml(rows: string[], maxRow: number, o: { widths: number[]; freezeR
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${colLetter(maxCol - 1)}${Math.max(maxRow, 1)}"/><sheetViews><sheetView workbookViewId="0">${pane}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${cols}</cols><sheetData>${rows.join("")}</sheetData><pageSetup paperSize="9" orientation="${o.landscape ? "landscape" : "portrait"}" fitToWidth="1" fitToHeight="0"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/></worksheet>`;
 }
 
-const XLSX_WIDTHS_12 = [7, 34, 40, 8, 8, 8, 11, 8, 10, 11, 11, 7];
+const XLSX_WIDTH_BY_COLUMN: Record<VolumeDocColumn, number> = {
+  NO: 7, "URAIAN PEKERJAAN": 34, KET: 40, PJG: 8, LBR: 8, TINGGI: 8,
+  "LUAS/ISI": 11, JML: 8, KOEFISIEN: 10, ISI: 11, VOLUME: 11, SAT: 7,
+};
 
-/** Satu lembar dokumen 08 untuk satu sheet RAB (12 kolom + lampiran kolom khusus). */
+/** Satu lembar dokumen 08 untuk satu sheet RAB (kolom standar/kustom + lampiran kolom khusus). */
 function buildMainSheet(doc: VolumeDocModel, sheet: { id: string; name: string }, used: Set<string>): { name: string; xml: string } {
   const name = safeSheetName(sheet.name, used);
   const w = new SheetWriter();
+  const columns = doc.columns;
+  const colIdx = (c: VolumeDocColumn): number => columns.indexOf(c);
   const allBlocks = flattenVolumeDoc(doc);
   const blocks: VolumeDocBlock[] = sheet.id ? allBlocks.filter((b) => b.sheetId === sheet.id) : allBlocks;
   const totals = doc.totalMixed
@@ -317,10 +322,10 @@ function buildMainSheet(doc: VolumeDocModel, sheet: { id: string; name: string }
   w.text("BACK UP DATA VOLUME", 1);
   w.text(`Proyek: ${doc.header.project}${doc.header.lokasi ? ` · ${doc.header.lokasi}` : ""}`);
   w.text(doc.header.gedung.length ? `Gedung: ${doc.header.gedung.join(" · ")}` : "");
-  w.text(`Sheet: ${sheet.name} · Mode: ${doc.mode} · 12 kolom standar KOLOM`);
+  w.text(`Sheet: ${sheet.name} · Mode: ${doc.mode} · ${columns.length === VOLUME_DOC_COLUMNS.length ? "12 kolom standar KOLOM" : `kolom kustom: ${columns.join(", ")}`}`);
   w.text(totals ? `Total${doc.totalMixed ? " per satuan" : ""}: ${totals}` : "");
-  // Baris 6 = header 12 kolom (dirujuk _xlnm.Print_Titles agar berulang saat dicetak).
-  w.add(VOLUME_DOC_COLUMNS.map((c) => ({ v: c, s: 1 })));
+  // Baris 6 = header kolom (dirujuk _xlnm.Print_Titles agar berulang saat dicetak).
+  w.add(columns.map((c) => ({ v: c, s: 1 })));
 
   const dataRows: { row: VolumeDocRow }[] = [];
   for (const b of blocks) {
@@ -330,20 +335,25 @@ function buildMainSheet(doc: VolumeDocModel, sheet: { id: string; name: string }
     }
     const row = b.row;
     const n = w.r + 1;
-    const cells: (XCell | null)[] = volumeDocCells(row).map((v, i) => {
+    const cells: (XCell | null)[] = volumeDocCellsFor(row, columns).map((v, i) => {
       if (v === undefined || v === "") return null;
-      const s = row.kind === "item" ? 1 : i === 2 ? 2 : undefined;
+      const s = row.kind === "item" ? 1 : i === colIdx("KET") ? 2 : undefined;
       return { v, ...(s ? { s } : {}) };
     });
     if (row.kind === "item") {
       const details = b.group.rows.filter((r) => r.kind === "detail").length;
-      if (!row.empty && isNum(row.volume) && details > 0) {
+      const cVol = colIdx("VOLUME");
+      const cIsi = colIdx("ISI");
+      if (!row.empty && isNum(row.volume) && details > 0 && cVol >= 0 && cIsi >= 0) {
         // Formula tertelusur: subtotal item = jumlah ISI rinciannya (cache tetap dari model).
-        cells[10] = { v: row.volume, f: `SUM(J${n + 1}:J${n + details})`, s: 1 };
+        cells[cVol] = { v: row.volume, f: `SUM(${colLetter(cIsi)}${n + 1}:${colLetter(cIsi)}${n + details})`, s: 1 };
       }
-    } else if (isNum(row.luasIsi) && isNum(row.jml) && isNum(row.koef) && isNum(row.isi)) {
-      // Identitas rincian: ISI = LUAS/ISI × JML × KOEFISIEN (cache dari model).
-      cells[9] = { v: row.isi, f: `${colLetter(6)}${n}*${colLetter(7)}${n}*${colLetter(8)}${n}` };
+    } else {
+      const cLuas = colIdx("LUAS/ISI"), cJml = colIdx("JML"), cKoef = colIdx("KOEFISIEN"), cIsi = colIdx("ISI");
+      if (isNum(row.luasIsi) && isNum(row.jml) && isNum(row.koef) && isNum(row.isi) && cLuas >= 0 && cJml >= 0 && cKoef >= 0 && cIsi >= 0) {
+        // Identitas rincian: ISI = LUAS/ISI × JML × KOEFISIEN (cache dari model).
+        cells[cIsi] = { v: row.isi, f: `${colLetter(cLuas)}${n}*${colLetter(cJml)}${n}*${colLetter(cKoef)}${n}` };
+      }
     }
     w.add(cells);
     dataRows.push({ row });
@@ -360,7 +370,7 @@ function buildMainSheet(doc: VolumeDocModel, sheet: { id: string; name: string }
       }
     }
   }
-  return { name, xml: sheetXml(w.rows, w.r, { widths: XLSX_WIDTHS_12, freezeRow: 6, landscape: true }) };
+  return { name, xml: sheetXml(w.rows, w.r, { widths: columns.map((c) => XLSX_WIDTH_BY_COLUMN[c]), freezeRow: 6, landscape: true }) };
 }
 
 /** Lembar ringkasan: total per satuan (tanpa menjumlah beda satuan), gambar, dan daftar masalah. */
@@ -398,6 +408,8 @@ interface PackSheet {
   name: string;
   xml: string;
   main: boolean;
+  /** Jumlah kolom header cetak (baris 6) untuk _xlnm.Print_Titles. */
+  cols?: number;
 }
 
 function packWorkbook(sheets: PackSheet[]): Uint8Array {
@@ -406,7 +418,7 @@ function packWorkbook(sheets: PackSheet[]): Uint8Array {
   const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
   const wbRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
   const defined = sheets
-    .map((s, i) => (s.main ? `<definedName name="_xlnm.Print_Titles" localSheetId="${i}">'${xmlEsc(s.name).replace(/'/g, "''")}'!$A$6:$L$6</definedName>` : ""))
+    .map((s, i) => (s.main ? `<definedName name="_xlnm.Print_Titles" localSheetId="${i}">'${xmlEsc(s.name).replace(/'/g, "''")}'!$A$6:$${colLetter(Math.max(0, (s.cols ?? 12) - 1))}$6</definedName>` : ""))
     .join("");
   const workbook = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${xmlEsc(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets>${defined ? `<definedNames>${defined}</definedNames>` : ""}</workbook>`;
   const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -431,7 +443,7 @@ export function buildVolumeXlsx(doc: VolumeDocModel): Uint8Array {
   const main = sheetList.map((s) => buildMainSheet(doc, s, used));
   const rekap = buildRekapSheet(doc, used);
   return packWorkbook([
-    ...main.map((m) => ({ name: m.name, xml: m.xml, main: true })),
+    ...main.map((m) => ({ name: m.name, xml: m.xml, main: true, cols: doc.columns.length })),
     { name: rekap.name, xml: rekap.xml, main: false },
   ]);
 }
@@ -445,8 +457,13 @@ const MARGIN_X_MM = 10;
 const MARGIN_Y_MM = 12;
 const TABLE_FONT = 7;
 const LINE_H = TABLE_FONT * 1.3;
-/** Bobot lebar 12 kolom KOLOM (NO..SAT). */
-const COL_WEIGHTS = [0.75, 3.0, 3.2, 0.8, 0.8, 0.8, 1.0, 0.7, 0.85, 1.0, 1.1, 0.65];
+/** Bobot lebar per kolom KOLOM (dokumen standar 12 kolom maupun format kustom). */
+const COL_WEIGHT_BY_NAME: Record<VolumeDocColumn, number> = {
+  NO: 0.75, "URAIAN PEKERJAAN": 3.0, KET: 3.2, PJG: 0.8, LBR: 0.8, TINGGI: 0.8,
+  "LUAS/ISI": 1.0, JML: 0.7, KOEFISIEN: 0.85, ISI: 1.0, VOLUME: 1.1, SAT: 0.65,
+};
+/** Kolom angka rata kanan di PDF. */
+const NUMERIC_COLUMNS = new Set<VolumeDocColumn>(["PJG", "LBR", "TINGGI", "LUAS/ISI", "JML", "KOEFISIEN", "ISI", "VOLUME"]);
 
 interface PdfPage {
   w: number;
@@ -504,9 +521,10 @@ class VolumePdfLayout {
     readonly title: string,
     readonly meta: string[],
     readonly footer: string,
+    readonly columns: readonly VolumeDocColumn[] = VOLUME_DOC_COLUMNS,
   ) {
-    const sum = COL_WEIGHTS.reduce((a, b) => a + b, 0);
-    this.colW = COL_WEIGHTS.map((x) => (x / sum) * this.contentW);
+    const sum = columns.reduce((a, c) => a + COL_WEIGHT_BY_NAME[c], 0);
+    this.colW = columns.map((c) => (COL_WEIGHT_BY_NAME[c] / sum) * this.contentW);
   }
   get mx(): number {
     return MARGIN_X_MM * PT_PER_MM;
@@ -554,7 +572,7 @@ class VolumePdfLayout {
   }
 
   private drawColumnHeader(): void {
-    const labels = VOLUME_DOC_COLUMNS.map(String);
+    const labels = this.columns.map(String);
     const wrapped = labels.map((l, i) => wrapTextLines(l, Math.max(6, this.colW[i] - 2), TABLE_FONT, true));
     const maxLines = Math.max(1, ...wrapped.map((x) => x.length));
     const rowH = maxLines * LINE_H + 2;
@@ -622,7 +640,7 @@ class VolumePdfLayout {
         for (let li = start; li < Math.min(start + take, ls.length); li++) {
           const s = ls[li];
           const tw = textWidth(s, TABLE_FONT, bold);
-          const right = i >= 3 && i <= 10; // kolom angka rata kanan
+          const right = NUMERIC_COLUMNS.has(this.columns[i]);
           const tx = right ? x + cw - 1 - tw : x + 1;
           this.text(tx, this.y + 1 + (li - start) * LINE_H + TABLE_FONT, TABLE_FONT, bold, s);
         }
@@ -755,7 +773,7 @@ function volumePdfUnits(doc: VolumeDocModel): PdfUnit[] {
     while (i < blocks.length && blocks[i].kind === "row" && (blocks[i] as Extract<VolumeDocBlock, { kind: "row" }>).group === group) {
       const b = blocks[i] as Extract<VolumeDocBlock, { kind: "row" }>;
       sheetBand(b.sheetId);
-      rows.push({ cells: volumeDocCells(b.row), bold: b.row.kind === "item" });
+      rows.push({ cells: volumeDocCellsFor(b.row, doc.columns), bold: b.row.kind === "item" });
       i++;
     }
     units.push({ bands, rows });
@@ -779,12 +797,12 @@ export function buildVolumePdf(doc: VolumeDocModel, opts: VolumePdfOpts): Uint8A
   if (doc.header.gedung.length) meta.push(`Gedung: ${doc.header.gedung.join(" · ")}`);
   if (doc.header.sheets.length) meta.push(`Sheet: ${doc.header.sheets.join(" · ")}`);
   if (doc.header.drawings.length) meta.push(`Gambar: ${doc.header.drawings.join(" · ")}`);
-  meta.push(`Mode: ${doc.mode} · 12 kolom standar KOLOM · ${doc.groups.length} pekerjaan`);
+  meta.push(`Mode: ${doc.mode} · ${doc.columns.length === VOLUME_DOC_COLUMNS.length ? "12 kolom standar KOLOM" : `kolom kustom: ${doc.columns.join(", ")}`} · ${doc.groups.length} pekerjaan`);
   if (doc.totalMixed) meta.push(`Total per satuan: ${doc.units.map((u) => `${u.unit || "(tanpa satuan)"} ${fmtVolumeNumber(u.total, 6)}`).join(" · ")}`);
   else if (doc.totalUnit) meta.push(`Total: ${fmtVolumeNumber(doc.total, 6)} ${doc.totalUnit}`);
   const footer = opts.footer?.trim() || "Back Up Data Volume (08) · Titik Rancang Estimator NEXT";
 
-  const L = new VolumePdfLayout(w, h, title, meta, footer);
+  const L = new VolumePdfLayout(w, h, title, meta, footer, doc.columns);
   L.newPage();
   for (const u of volumePdfUnits(doc)) L.drawUnit(u);
 

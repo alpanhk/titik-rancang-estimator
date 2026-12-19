@@ -11,9 +11,9 @@ import {
   buildVolumeDoc,
   flattenVolumeDoc,
   reconcileWithRab,
-  volumeDocCells,
+  volumeDocCellsFor,
 } from "@/domain/volumeP7";
-import type { VolumeDocModel, VolumeDocOptions, VolumeDocRow } from "@/domain/volumeP7";
+import type { VolumeDocColumn, VolumeDocModel, VolumeDocOptions, VolumeDocRow } from "@/domain/volumeP7";
 import { AHSP_MAP, PRICE_BOOKS, priceBook } from "@/data/master";
 import {
   canonDirectAmount,
@@ -295,16 +295,38 @@ function daftarHarga(kind: Resource["kind"], id: string, title: string, purpose:
 // Satu model: volumeP7.buildVolumeDoc → 12 kolom persis aturan KOLOM. VOLUME hanya dicetak
 // sekali pada baris item; rincian membawa ISI bertanda. Hierarki bab/subbab diratakan
 // flattenVolumeDoc sehingga nomor sama persis dengan RAB (bukan urutan buatan laporan).
-const docRowCells = (r: VolumeDocRow): Cell[] => volumeDocCells(r).map((x) => x ?? "");
-const bandCells = (no: string, name: string): Cell[] => [no, name, ...Array.from({ length: 10 }, () => "" as Cell)];
-const DOC_COLS: Column[] = [
-  { ...col("NO", "text"), width: 64 },
-  { ...col("URAIAN PEKERJAAN", "text"), width: 220 },
-  { ...col("KET", "text"), width: 220 },
-  col("PJG", "num"), col("LBR", "num"), col("TINGGI", "num"),
-  col("LUAS/ISI", "num"), col("JML", "num"), col("KOEFISIEN", "num"), col("ISI", "num"),
-  col("VOLUME", "num"), col("SAT", "text"),
-];
+const docRowCells = (r: VolumeDocRow, columns: readonly VolumeDocColumn[]): Cell[] => volumeDocCellsFor(r, columns).map((x) => x ?? "");
+/** Pita bab/subbab: nomor & nama di kolom NO/URAIAN sesuai pilihan kolom; sel lain kosong. */
+const bandCells = (no: string, name: string, columns: readonly VolumeDocColumn[]): Cell[] => {
+  const r: Cell[] = Array.from({ length: columns.length }, () => "");
+  const ino = columns.indexOf("NO");
+  const iur = columns.indexOf("URAIAN PEKERJAAN");
+  if (ino >= 0) r[ino] = no;
+  if (iur >= 0) r[iur] = name;
+  return r;
+};
+const DOC_TEXT_COLUMNS = new Set<VolumeDocColumn>(["NO", "URAIAN PEKERJAAN", "KET", "SAT"]);
+const DOC_COL_WIDTH: Partial<Record<VolumeDocColumn, number>> = { NO: 64, "URAIAN PEKERJAAN": 220, KET: 220 };
+const docCols = (columns: readonly VolumeDocColumn[]): Column[] =>
+  columns.map((label) => {
+    const width = DOC_COL_WIDTH[label];
+    return {
+      label,
+      kind: DOC_TEXT_COLUMNS.has(label) ? "text" : "num",
+      ...(width ? { width } : {}),
+    };
+  });
+/** Baris kaki total per satuan: label di URAIAN, total di VOLUME. */
+const totalFootRow = (label: string, total: number, items: number, columns: readonly VolumeDocColumn[]): Cell[] => {
+  const r: Cell[] = Array.from({ length: columns.length }, () => "");
+  const iur = columns.indexOf("URAIAN PEKERJAAN");
+  const ivol = columns.indexOf("VOLUME");
+  const ket = `${label} · ${items} pekerjaan`;
+  if (iur >= 0) r[iur] = ket;
+  else if (columns.length) r[0] = ket;
+  if (ivol >= 0) r[ivol] = total;
+  return r;
+};
 const volumeBlockers = (d: VolumeDocModel): string[] => {
   const gate = new Set(["VOL-ROW-VALUE", "VOL-TABLE-OUTPUT", "VOL-REF-TARGET", "VOL-REF-CYCLE", "VOL-TABLE-ACTIVE", "VOL-CELL"]);
   const out = d.issues
@@ -324,6 +346,7 @@ const docHeaderNote = (d: VolumeDocModel): string => {
   return parts.filter(Boolean).join(" · ");
 };
 const docSections = (d: VolumeDocModel): Section[] => {
+  const columns = d.columns;
   const boxes = new Map(d.sheets.map((s) => [s.id, { name: s.name, rows: [] as Cell[][] }]));
   for (const b of flattenVolumeDoc(d)) {
     let box = boxes.get(b.sheetId);
@@ -331,14 +354,25 @@ const docSections = (d: VolumeDocModel): Section[] => {
       box = { name: b.sheetId, rows: [] };
       boxes.set(b.sheetId, box);
     }
-    box.rows.push(b.kind === "chapter" ? bandCells(b.chapter.no, b.chapter.name) : docRowCells(b.row));
+    box.rows.push(b.kind === "chapter" ? bandCells(b.chapter.no, b.chapter.name, columns) : docRowCells(b.row, columns));
   }
-  return [...boxes.values()].filter((b) => b.rows.length > 0).map(({ name, rows }, i) => ({
+  const sections: Section[] = [...boxes.values()].filter((b) => b.rows.length > 0).map(({ name, rows }, i) => ({
     title: `BACK UP DATA VOLUME${d.sheets.length > 1 ? ` — ${name}` : ""}`,
     ...(i === 0 ? { note: docHeaderNote(d) } : {}),
-    columns: DOC_COLS,
+    columns: docCols(columns),
     rows,
   }));
+  // Grand total per satuan di kaki tabel terakhir (beda satuan tidak pernah dijumlahkan).
+  const last = sections[sections.length - 1];
+  if (last) {
+    const foot: Cell[][] = d.totalMixed
+      ? d.units.map((u) => totalFootRow(`Total ${u.unit || "(tanpa satuan)"}`, u.total, u.items, columns))
+      : d.totalUnit
+        ? [totalFootRow(`Total (${d.totalUnit})`, d.total, d.units[0]?.items ?? 0, columns)]
+        : [];
+    if (foot.length) last.foot = foot;
+  }
+  return sections;
 };
 /** Dokumen 08 dengan opsi tampilan cetak (dipakai UI laporan; bawaan = konvensional). */
 export const backupVolumeWith = (opts: Partial<VolumeDocOptions> = {}): ReportBuilder => (ctx) => {

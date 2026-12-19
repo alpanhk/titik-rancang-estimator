@@ -4,11 +4,10 @@
 // rincian bertingkat dengan isi bertanda; sel tidak relevan kosong (bukan 0); kosong ≠ nol.
 // Tidak menghitung ulang rumus volume sendiri: hasil rincian memakai mesin domain/volume.ts
 // dan anti hitung ganda memakai aturan keluaran aktif volumeP1.itemVolumeSource.
-import { compute } from "./compute";
-import { switchSheet } from "./multiO";
+import { compute, itemVolume } from "./compute";
 import type { Computed, Row } from "./compute";
 import { VOL_KINDS, volRowValue } from "./volume";
-import { evaluateTableA12, hasItemRefs, resolveVolumeNode } from "./volumeA12";
+import { calculationRevision, evaluateTableA12, hasItemRefs, resolveVolumeNode } from "./volumeA12";
 import {
   VOLUME_ISSUE_CODES,
   activeOutputColumn,
@@ -75,6 +74,8 @@ export const VOLUME_DOC_COLUMN_HINTS: Record<VolumeDocColumn, string> = {
 export interface VolumeDocOptions {
   mode: VolumeDocMode;
   scope?: { sheetIds?: string[]; nodeId?: string };
+  /** Kolom yang dicetak (subset 12 kolom standar; urutan standar dipertahankan). Kosong/bawaan = semua 12. */
+  columns?: VolumeDocColumn[];
   showGrid?: boolean;
   showFloor?: boolean;
   showDrawing?: boolean;
@@ -115,6 +116,14 @@ export function normalizeVolumeDocOptions(raw?: Partial<VolumeDocOptions> | null
     }
     if (typeof raw.scope.nodeId === "string" && raw.scope.nodeId.trim()) scope.nodeId = raw.scope.nodeId;
     if (scope.sheetIds || scope.nodeId) out.scope = scope;
+  }
+  if (Array.isArray(raw?.columns)) {
+    // Pilihan kolom kustom: nama tak dikenal dibuang, duplikat digabung, urutan standar KOLOM dipertahankan
+    // agar arti posisi kolom (dan formula ekspor) tetap sama di layar, PDF dan XLSX.
+    const known = new Set<string>(VOLUME_DOC_COLUMNS);
+    const list: unknown[] = raw.columns;
+    const picked = new Set(list.filter((x): x is VolumeDocColumn => typeof x === "string" && known.has(x)));
+    if (picked.size) out.columns = VOLUME_DOC_COLUMNS.filter((c) => picked.has(c));
   }
   for (const k of ["showGrid", "showFloor", "showDrawing", "showFormula", "showSource"] as const) {
     const v = raw?.[k];
@@ -530,9 +539,10 @@ function buildItemGroup(view: VolumeSheetView, sp: Project, r: Row, chapterPath:
     const t = activeVolumeTable(item);
     if (t) {
       const m = mapTableColumns(t);
-      // Gunakan evaluasi yang sama dengan RAB untuk tabel tanpa referensi graf.
-      // Cache asli tetap tersedia untuk audit dan tidak berubah saat ekspor.
-      const evaluated = refAware ? undefined : evaluateTableA12(t);
+      // Satu revisi: tabel dari calculationRevision sudah memuat nilai referensi
+      // segar, lalu dinilai mesin A3 yang sama dengan RAB. Cache asli tetap
+      // tersedia untuk audit dan tidak berubah saat ekspor.
+      const evaluated = evaluateTableA12(t);
       if (evaluated) {
         evaluatedVolume = evaluated.output.filled ? evaluated.output.value : Number.NaN;
         issues.push(...evaluated.issues.map((issue) => ({ ...issue, sheetId: view.sheetId, itemId: item.id })));
@@ -629,9 +639,12 @@ function buildItemGroup(view: VolumeSheetView, sp: Project, r: Row, chapterPath:
  */
 export function buildVolumeDoc(p: Project, opts?: Partial<VolumeDocOptions>): VolumeDocModel {
   const o = normalizeVolumeDocOptions(opts);
-  const views = scopedSheets(p, o.scope);
+  // Satu revisi perhitungan untuk seluruh dokumen (08/09, PDF/XLSX, pratinjau):
+  // cache basi tidak pernah tercetak sebagai hasil sekarang.
+  const rp = calculationRevision(p);
+  const views = scopedSheets(rp, o.scope);
   const viewIds = new Set(views.map((v) => v.sheetId));
-  const issues: VolumeIssue[] = validateVolumeProject(p).filter((i) => !i.sheetId || viewIds.has(i.sheetId));
+  const issues: VolumeIssue[] = validateVolumeProject(rp).filter((i) => !i.sheetId || viewIds.has(i.sheetId));
   const groups: VolumeDocGroup[] = [];
   const chapters: VolumeDocChapter[] = [];
   const drawings = new Set<string>();
@@ -662,7 +675,7 @@ export function buildVolumeDoc(p: Project, opts?: Partial<VolumeDocOptions>): Vo
         continue;
       }
       const chapterPath: VolumeDocChapterRef[] = stack.map((g) => ({ id: g.id, no: g.path, name: g.name, level: g.level }));
-      groups.push(buildItemGroup(view, sp, row, chapterPath, o, issues, drawings, p));
+      groups.push(buildItemGroup(view, sp, row, chapterPath, o, issues, drawings, rp));
     }
   }
 
@@ -687,7 +700,7 @@ export function buildVolumeDoc(p: Project, opts?: Partial<VolumeDocOptions>): Vo
     sheets,
     mode: o.mode,
     options: o,
-    columns: VOLUME_DOC_COLUMNS,
+    columns: o.columns ?? VOLUME_DOC_COLUMNS,
     chapters,
     units,
     ...(totalMixed ? { totalMixed: true } : units.length === 1 ? { totalUnit: units[0].unit } : {}),
@@ -712,20 +725,31 @@ export type VolumeDocBlock =
  * pemetaan kolom tidak pernah berbeda: VOLUME hanya pada baris item, SAT hanya pada item.
  */
 export function volumeDocCells(r: VolumeDocRow): (string | number | undefined)[] {
-  return [
-    r.no || undefined,
-    r.uraian || undefined,
-    r.ket || undefined,
-    r.pjg,
-    r.lbr,
-    r.tinggi,
-    r.luasIsi,
-    r.jml,
-    r.koef,
-    r.isi,
-    r.kind === "item" && !r.empty ? r.volume : undefined,
-    r.kind === "item" ? (r.sat || undefined) : undefined,
-  ];
+  return volumeDocCellsFor(r, VOLUME_DOC_COLUMNS);
+}
+
+/**
+ * Nilai untuk subset kolom terpilih (format kustom Q7) dengan arti sel yang sama persis
+ * seperti 12 kolom standar: VOLUME hanya pada baris item, SAT hanya pada item.
+ */
+export function volumeDocCellsFor(r: VolumeDocRow, columns: readonly VolumeDocColumn[]): (string | number | undefined)[] {
+  return columns.map((column) => {
+    switch (column) {
+      case "NO": return r.no || undefined;
+      case "URAIAN PEKERJAAN": return r.uraian || undefined;
+      case "KET": return r.ket || undefined;
+      case "PJG": return r.pjg;
+      case "LBR": return r.lbr;
+      case "TINGGI": return r.tinggi;
+      case "LUAS/ISI": return r.luasIsi;
+      case "JML": return r.jml;
+      case "KOEFISIEN": return r.koef;
+      case "ISI": return r.isi;
+      case "VOLUME": return r.kind === "item" && !r.empty ? r.volume : undefined;
+      case "SAT": return r.kind === "item" ? (r.sat || undefined) : undefined;
+      default: return undefined;
+    }
+  });
 }
 
 /**
@@ -779,24 +803,22 @@ export interface VolumeRabReconciliation {
  * Tidak menjumlahkan beda satuan: satu baris = satu item.
  */
 export function reconcileWithRab(p: Project, doc: VolumeDocModel): VolumeRabReconciliation[] {
-  const viewById = new Map(sheetViews(p).map((v) => [v.sheetId, v]));
-  const cache = new Map<string, Computed>();
+  // RAB pembanding dihitung dari revisi yang sama dengan dokumen: satu
+  // perhitungan volume per item, tanpa snapshot kedua yang bisa berbeda.
+  const rp = calculationRevision(p);
+  const viewById = new Map(sheetViews(rp).map((v) => [v.sheetId, v]));
   const out: VolumeRabReconciliation[] = [];
   for (const g of doc.groups) {
     if (!g.itemId) continue;
     const view = g.sheetId ? viewById.get(g.sheetId) : undefined;
+    const item = view?.project.items.find((x) => x.id === g.itemId);
     let rab = 0;
-    if (view) {
-      let c = cache.get(view.sheetId);
-      if (!c) {
-        try {
-          c = compute(switchSheet(p, view.sheetId));
-          cache.set(view.sheetId, c);
-        } catch {
-          c = undefined;
-        }
+    if (item) {
+      try {
+        rab = itemVolume(item, rp, g.sheetId);
+      } catch {
+        rab = 0;
       }
-      rab = c?.byId.get(g.itemId)?.volume ?? 0;
     }
     const detail = g.empty ? 0 : g.total;
     const delta = detail - rab;
