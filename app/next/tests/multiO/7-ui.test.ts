@@ -62,3 +62,12 @@ test("O7.18 UI: MultiKendali merender multi dan proyek tunggal tanpa melempar", 
   assert.match(tunggal, /KENDALI MULTI-RAB/);
   assert.match(tunggal, /Proyek PS/);
 });
+
+test("O7.18b UI: daftar pekerjaan belum terjadwal tidak dipotong permanen pada 50", () => {
+  const items: WorkItem[] = [{ id: "G", level: 0, type: "group", name: "Bab" }];
+  for (let i = 1; i <= 55; i++) items.push({ id: `F${i}`, level: 0, type: "item", name: `Bebas ${i}`, unit: "m2", qty: 1, price: 1000 });
+  const p: Project = { ...proyek("P50", 1000), items, sched: { G: { start: 0, dur: 4 } } };
+  const html = renderToStaticMarkup(createElement(MultiKendali, { p }));
+  assert.match(html, /Menampilkan 50 dari 55 pekerjaan belum terjadwal/);
+  assert.match(html, /Bebas 55/);
+});

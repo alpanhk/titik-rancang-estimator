@@ -410,12 +410,22 @@ export function activities(p: Project, week?: number): Act[] {
   const eff = effectiveProgressMap(p, w);
   const agg = new Map<string, { start: number; end: number; w: number; wp: number; wpl: number; act: number; src: Act["progSource"]; wk: number | null }>();
   const leaves = new Map<string, Act>();
+  // Apakah baris ini (atau leluhurnya) sudah menjadi kegiatan. Bab tetap menjadi
+  // kegiatan seperti perilaku lama; pekerjaan (item) hanya menjadi kegiatan sendiri
+  // bila tidak berada di bawah kegiatan lain, sehingga pekerjaan bebas tanpa bab
+  // dapat dijadwalkan eksplisit tanpa dihitung ganda dengan bab induknya.
+  const schedAncestor = new Map<string, boolean>();
   for (const r of c.rows) {
+    const parentScheduled = r.parent ? schedAncestor.get(r.parent) === true : false;
     const s = p.sched[r.id];
-    if (!s || r.type !== "group") continue;
+    if (!s || (r.type !== "group" && !(r.type === "item" && !parentScheduled))) {
+      schedAncestor.set(r.id, parentScheduled);
+      continue;
+    }
     const ep = eff.get(r.id) ?? { pct: 0, week: null, source: "none" as const };
     const a: Act = { id: r.id, row: r, start: s.start, end: s.start + s.dur, prog: ep.pct, plan: clamp01((w - s.start) / Math.max(1, s.dur)) * 100, actual: actualCostAt(p, r.id, w), summary: false, progSource: ep.source, progWeek: ep.week };
     leaves.set(r.id, a);
+    schedAncestor.set(r.id, true);
     let par = r.parent;
     while (par) {
       const g = agg.get(par) ?? { start: Infinity, end: -Infinity, w: 0, wp: 0, wpl: 0, act: 0, src: "none" as Act["progSource"], wk: null };

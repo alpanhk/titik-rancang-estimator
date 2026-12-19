@@ -22,7 +22,14 @@ export function scheduleCoverage(p: Project, acts: readonly Act[] = activities(p
     if (included) result.scheduled += row.totalDirect;
     else {
       result.unscheduled += row.totalDirect;
-      result.unscheduledItems.push({ itemId: row.id, name: row.name, amount: row.totalDirect, reason: !calendarValid ? "Tanggal mulai tidak sah" : row.parent === null ? "Pekerjaan bebas tanpa aktivitas jadwal" : "Tidak ada aktivitas jadwal yang mencakup pekerjaan" });
+      const reason = !calendarValid
+        ? "Tanggal mulai tidak sah"
+        : p.sched?.[row.id]
+          ? "Jadwal baris tidak sah (mulai negatif atau durasi kosong)"
+          : row.parent === null
+            ? "Pekerjaan bebas tanpa aktivitas jadwal"
+            : "Tidak ada aktivitas jadwal yang mencakup pekerjaan";
+      result.unscheduledItems.push({ itemId: row.id, name: row.name, amount: row.totalDirect, reason });
     }
   }
   return result;

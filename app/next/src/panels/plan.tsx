@@ -1,6 +1,6 @@
 "use client";
 // Panel perencanaan & pengendalian (SIMULASI Putaran 1): Jadwal/Gantt + Kurva S, Pengendalian Biaya, Biaya & Progres, Timeline 4D.
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChartGantt, Coins, Pause, Play, SkipBack } from "lucide-react";
 import { cls } from "@/core/cls";
 import { fmt, rp } from "@/core/format";
@@ -17,11 +17,63 @@ import { scheduleCoverage } from "@/domain/scheduleCoverage";
 import { criticalPath } from "@/domain/integration";
 import { evmAt } from "@/domain/evm";
 import { createSchedule } from "./control";
-import { checkProgressPct } from "./controlValidation";
+import { checkDuration, checkProgressPct, checkStartWeek } from "./controlValidation";
+import type { Project } from "@/domain/types";
 
 const W = 22;
 const RH = 22;
 const LEFT = 348;
+
+/**
+ * Pemetaan kegiatan pekerjaan bebas: item akar tanpa bab dapat dijadwalkan
+ * sebagai aktivitas independen lewat `p.sched[itemId]`. Mulai dan durasi wajib
+ * diisi pengguna — tidak ada durasi yang dikarang dari volume/AHSP.
+ */
+function JadwalkanBebas({ p }: { p: Project }) {
+  const c = useComputed();
+  const [draft, setDraft] = useState<Record<string, { start: string; dur: string }>>({});
+  if (!c) return null;
+  const bebas = c.rows.filter((r) => r.type === "item" && r.parent === null && !p.sched[r.id]);
+  if (!bebas.length) return null;
+  const ubah = (id: string, patch: Partial<{ start: string; dur: string }>) =>
+    setDraft((d) => ({ ...d, [id]: { start: d[id]?.start ?? "", dur: d[id]?.dur ?? "", ...patch } }));
+  const jadwalkan = (id: string) => {
+    const d = draft[id];
+    if (!d || d.start.trim() === "" || d.dur.trim() === "") return toast("Isi mulai dan durasi eksplisit lebih dulu");
+    const start = Number(d.start);
+    const dur = Number(d.dur);
+    const gs = checkStartWeek(start);
+    if (!gs.ok) return toast(gs.message ?? "Mulai tidak sah");
+    const gd = checkDuration(dur);
+    if (!gd.ok) return toast(gd.message ?? "Durasi tidak sah");
+    mutate("Jadwalkan pekerjaan bebas", (pp) => ({
+      ...pp,
+      sched: { ...pp.sched, [id]: { start, dur } },
+      info: { ...pp.info, durasi: Math.max(pp.info.durasi, start + dur) },
+    }), id);
+  };
+  return (
+    <div className="pan-body pad" data-testid="jadwal-pekerjaan-bebas">
+      <div className="notice">
+        <b>{bebas.length} pekerjaan bebas</b> (tanpa bab) belum masuk jadwal. Jadwalkan sebagai aktivitas sendiri; durasi tidak dibuat otomatis dari volume atau AHSP.
+      </div>
+      <table className="tbl">
+        <thead><tr><th>Pekerjaan bebas</th><th className="num">Biaya langsung</th><th className="num">Mulai (minggu)</th><th className="num">Durasi (minggu)</th><th /></tr></thead>
+        <tbody>
+          {bebas.map((r) => (
+            <tr key={r.id}>
+              <td>{r.no} {r.name || "(tanpa uraian)"}</td>
+              <td className="num">{rp(r.totalDirect)}</td>
+              <td className="num"><input className="ni num" type="number" min={0} step={1} value={draft[r.id]?.start ?? ""} placeholder="-" aria-label={`Mulai pekerjaan bebas ${r.name}`} onChange={(e) => ubah(r.id, { start: e.target.value })} /></td>
+              <td className="num"><input className="ni num" type="number" min={1} step={1} value={draft[r.id]?.dur ?? ""} placeholder="-" aria-label={`Durasi pekerjaan bebas ${r.name}`} onChange={(e) => ubah(r.id, { dur: e.target.value })} /></td>
+              <td><button className="btn sm primary" type="button" onClick={() => jadwalkan(r.id)}>Jadwalkan</button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 export function JadwalDoc(_: PanelProps) {
   const p = useProject();
@@ -36,9 +88,10 @@ export function JadwalDoc(_: PanelProps) {
     return (
       <div className="pan">
         <Empty icon={ChartGantt} title="Proyek ini belum memiliki jadwal">
-          RAB aktif: {coverage.unscheduledItems.length} pekerjaan belum terjadwal ({rp(coverage.unscheduled)} biaya langsung). Aktivitas dibuat dari bab/subbab daun pada RAB, lengkap dengan dependensi awal yang dapat Anda sunting di Planning &amp; CPM.
+          RAB aktif: {coverage.unscheduledItems.length} pekerjaan belum terjadwal ({rp(coverage.unscheduled)} biaya langsung). Aktivitas dibuat dari bab/subbab daun pada RAB, lengkap dengan dependensi awal yang dapat Anda sunting di Planning &amp; CPM. Pekerjaan bebas tanpa bab dijadwalkan terpisah di bawah.
           <button className="btn primary" disabled={!c.rows.some(r=>r.type==="group")} onClick={()=>mutate("Buat jadwal dari WBS",pp=>createSchedule(pp))}>Buat jadwal dari WBS</button>
         </Empty>
+        <JadwalkanBebas p={p} />
       </div>
     );
   const N = p.info.durasi;
@@ -66,7 +119,14 @@ export function JadwalDoc(_: PanelProps) {
         <span className="grow" />
         <span className="chip err">{cpm.critical.length} jalur kritis</span><span className="muted">Kurva S linear per aktivitas</span>
       </div>
-      <div className="ptool" role="status">RAB aktif · biaya langsung terjadwal {rp(coverage.scheduled)} dari {rp(coverage.budget)} · {coverage.unscheduledItems.length} pekerjaan belum terjadwal. Lihat Multi-RAB → Kendali untuk rincian lintas RAB.</div>
+      <div className="ptool" role="status">RAB aktif · biaya langsung terjadwal {rp(coverage.scheduled)} dari {rp(coverage.budget)} · cakupan {coverage.budget > 0 ? fmt(coverage.scheduled / coverage.budget * 100, 1) : "—"}% · {coverage.unscheduledItems.length} pekerjaan belum terjadwal. Lihat Multi-RAB → Kendali untuk rincian lintas RAB.</div>
+      {coverage.unscheduledItems.length > 0 && (
+        <details className="ptool">
+          <summary>{coverage.unscheduledItems.length} pekerjaan belum terjadwal · {rp(coverage.unscheduled)} biaya langsung</summary>
+          <ul>{coverage.unscheduledItems.map((i) => <li key={i.itemId}>{i.name} — {rp(i.amount)} ({i.reason})</li>)}</ul>
+        </details>
+      )}
+      <JadwalkanBebas p={p} />
       <div className="gantt" ref={ref}>
         <div className="g-inner" style={{ width: LEFT + N * W }}>
           <div className="g-row g-head">

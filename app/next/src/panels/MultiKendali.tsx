@@ -252,7 +252,12 @@ export function MultiKendali({ p }: { p: Project }) {
           {k.coverage.map((c) => <div key={c.sheetId}>
             <b>{c.path}</b>: anggaran {uang(c.budget)} · terjadwal {uang(c.scheduled)} · belum terjadwal {uang(c.unscheduled)} · cakupan {c.budget > 0 ? pct(c.scheduled / c.budget * 100) : "—"}
             {c.unscheduledItems.length > 0 && <ul>{c.unscheduledItems.slice(0, 50).map((item) => <li key={item.itemId}>{item.name} — {uang(item.amount)} ({item.reason})</li>)}</ul>}
-            {c.unscheduledItems.length > 50 && <p>Menampilkan 50 dari {c.unscheduledItems.length} pekerjaan belum terjadwal.</p>}
+            {c.unscheduledItems.length > 50 && (
+              <details>
+                <summary>Menampilkan 50 dari {c.unscheduledItems.length} pekerjaan belum terjadwal</summary>
+                <ul>{c.unscheduledItems.slice(50).map((item) => <li key={item.itemId}>{item.name} — {uang(item.amount)} ({item.reason})</li>)}</ul>
+              </details>
+            )}
           </div>)}
         </details>
         {/* Grafik kurva S: progres dan biaya */}
