@@ -372,9 +372,10 @@ export const rekapVolumeWith = (opts: Partial<VolumeDocOptions> = {}): ReportBui
     "Rekap per satuan dan per bab hanya menjumlah dalam satuan yang sama; tidak ada total lintas satuan.",
     "Rekonsiliasi membandingkan volume dokumen 08 dengan volume RAB per item; selisih dilaporkan per baris, bukan diterbitkan sebagai total palsu.",
   ];
+  const purpose = "Rekap volume per satuan dan per bab, serta rekonsiliasi volume RAB dengan rincian dokumen 08.";
   if (!d.groups.length) {
     return doc(ctx, "09", "Rekap volume", "Perencanaan",
-      "Total volume terkelompok per satuan (tidak menjumlahkan beda satuan).",
+      purpose,
       [heldSection("Rekap Volume", EMPTY_MSG)],
       { blockers: [EMPTY_MSG], traces });
   }
@@ -383,7 +384,9 @@ export const rekapVolumeWith = (opts: Partial<VolumeDocOptions> = {}): ReportBui
   const sheetName = new Map(d.sheets.map((s) => [s.id, s.name]));
   const sections: Section[] = [{
     title: "Rekap volume per satuan",
-    note: d.totalMixed ? "Satuan berbeda TIDAK dijumlahkan menjadi satu angka (aturan satuan Dokumen60); total bersih per item ada di 08." : "Total volume per satuan dari baris item dokumen 08.",
+    note: d.totalMixed
+      ? "Satuan berbeda tidak dijumlahkan menjadi satu angka; total tiap pekerjaan ada pada dokumen 08."
+      : "Total volume per satuan dari rincian pekerjaan pada dokumen 08.",
     columns: [col("Satuan", "text"), col("Jumlah Item", "num"), col("Total Volume", "num")],
     rows: d.units.map((u) => [u.unit, u.items, u.total]),
   }];
@@ -403,20 +406,23 @@ export const rekapVolumeWith = (opts: Partial<VolumeDocOptions> = {}): ReportBui
       .map((x) => (multi ? [x.sheet, x.no, x.name, x.unit, x.total] : [x.no, x.name, x.unit, x.total]));
     sections.push({
       title: "Rekap per bab dan satuan",
+      note: "Dijumlah hanya dalam satuan yang sama; tidak ada total lintas satuan.",
       columns: multi
-        ? [col("Sheet", "text"), col("Bab", "text"), col("Uraian Bab", "text"), col("Satuan", "text"), col("Total Volume", "num")]
+        ? [col("Lembar", "text"), col("Bab", "text"), col("Uraian Bab", "text"), col("Satuan", "text"), col("Total Volume", "num")]
         : [col("Bab", "text"), col("Uraian Bab", "text"), col("Satuan", "text"), col("Total Volume", "num")],
       rows });
   }
   const shown = mode === "ringkas" ? rec.filter((r) => r.status !== "cocok") : rec;
   sections.push({
-    title: "Rekonsiliasi dokumen 08 vs RAB per pekerjaan",
-    note: "Satu baris per pekerjaan. Volume RAB dibandingkan dengan jumlah rincian; selisih ditampilkan pada kolom catatan.",
-    columns: [col("Sheet", "text"), col("No", "text"), col("Uraian", "text"), col("Sat", "text"), col("Volume RAB", "num"), col("Volume Dok 08", "num"), col("Selisih", "num"), col("Catatan", "text")],
+    title: "Rekonsiliasi volume RAB dengan dokumen 08 per pekerjaan",
+    note: mode === "ringkas"
+      ? "Satu baris per pekerjaan. Mode ringkas hanya menampilkan pekerjaan yang belum cocok; selisih ada pada kolom Selisih dan alasannya pada kolom Catatan."
+      : "Satu baris per pekerjaan. Volume RAB dibandingkan dengan volume rincian dokumen 08; selisih ada pada kolom Selisih dan alasannya pada kolom Catatan.",
+    columns: [col("Lembar", "text"), col("No", "text"), col("Uraian", "text"), col("Satuan", "text"), col("Volume RAB", "num"), col("Volume Dokumen 08", "num"), col("Selisih", "num"), col("Catatan", "text")],
     rows: shown.map((r) => [sheetName.get(r.sheetId ?? "") ?? "", r.no ?? "", r.name ?? r.itemId, r.unit ?? "", r.rab, r.detail, r.delta, r.note]),
   });
   return doc(ctx, "09", "Rekap volume", "Perencanaan",
-    "Total volume terkelompok per satuan (tidak menjumlahkan beda satuan).",
+    purpose,
     sections,
     { blockers: volumeBlockers(d), traces });
 };
