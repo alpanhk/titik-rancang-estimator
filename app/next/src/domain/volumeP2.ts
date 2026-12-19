@@ -1088,3 +1088,145 @@ export function tableLimitIssues(t: VolumeTable): VolumeIssue[] {
   return out;
 }
 
+// ---------- Q2: operasi rentang sel (multi-pilih, salin, isi, sisip, duplikat) ----------
+
+/** Rentang inklusif: indeks baris dan indeks kolom tampilan. */
+export interface GridSelection {
+  r1: number;
+  r2: number;
+  c1: number;
+  c2: number;
+}
+
+/** Normalisasi dua titik (jangkar + fokus) menjadi rentang terurut dan terbatas. */
+export function normalizeSelection(a: { r: number; c: number }, b: { r: number; c: number }, rowCount: number, colCount: number): GridSelection | null {
+  if (rowCount <= 0 || colCount <= 0) return null;
+  const clamp = (n: number, max: number) => Math.max(0, Math.min(max - 1, Math.floor(Number.isFinite(n) ? n : 0)));
+  return {
+    r1: clamp(Math.min(a.r, b.r), rowCount),
+    r2: clamp(Math.max(a.r, b.r), rowCount),
+    c1: clamp(Math.min(a.c, b.c), colCount),
+    c2: clamp(Math.max(a.c, b.c), colCount),
+  };
+}
+
+/** Ukuran rentang (jumlah baris × kolom). */
+export function selectionSize(s: GridSelection): { rows: number; cols: number; cells: number } {
+  const rows = s.r2 - s.r1 + 1;
+  const cols = s.c2 - s.c1 + 1;
+  return { rows, cols, cells: rows * cols };
+}
+
+/** ID baris yang tercakup rentang. */
+export function tableRangeRowIds(t: VolumeTable, s: Pick<GridSelection, "r1" | "r2">): string[] {
+  return t.rows.slice(s.r1, s.r2 + 1).map((r) => r.id);
+}
+
+/** TSV satu rentang (teks mentah; rumus apa adanya) untuk salin ke clipboard. */
+export function tableRangeTsv(t: VolumeTable, s: Pick<GridSelection, "r1" | "r2">, columnIds: readonly string[]): string {
+  const out: string[] = [];
+  for (let r = s.r1; r <= s.r2; r++) {
+    const row = t.rows[r];
+    if (!row) continue;
+    out.push(columnIds.map((id) => cellRawText(row, columnById(t, id)).replace(/\t/g, " ").replace(/\r?\n/g, " ")).join("\t"));
+  }
+  return out.join("\n");
+}
+
+/** Kosongkan sel pada rentang baris × kolom (tabel baru; satu transaksi di pemanggil). */
+export function clearTableRange(t: VolumeTable, rowIds: readonly string[], columnIds: readonly string[]): VolumeTable {
+  const rset = new Set(rowIds);
+  const cset = new Set(columnIds);
+  return {
+    ...t,
+    rows: t.rows.map((r) => {
+      if (!rset.has(r.id)) return r;
+      const cells = { ...r.cells };
+      let changed = false;
+      for (const id of cset) {
+        if (cells[id]) {
+          delete cells[id];
+          changed = true;
+        }
+      }
+      return changed ? { ...r, cells } : r;
+    }),
+  };
+}
+
+/** Sisipkan `count` baris kosong pada indeks tertentu (0 = paling atas). */
+export function insertTableRows(t: VolumeTable, atIndex: number, count = 1): VolumeTable {
+  const n = Math.max(1, Math.min(500, Math.floor(count)));
+  const i = Math.max(0, Math.min(t.rows.length, Math.floor(atIndex)));
+  const taken = new Set(t.rows.map((r) => r.id));
+  const fresh: VolumeTableRow[] = [];
+  for (let k = 0; k < n; k++) {
+    let id = newVolumeTableId("row", taken);
+    while (taken.has(id)) id = newVolumeTableId("row", taken);
+    taken.add(id);
+    fresh.push({ id, cells: {} });
+  }
+  const rows = [...t.rows];
+  rows.splice(i, 0, ...fresh);
+  return { ...t, rows };
+}
+
+/** Duplikat banyak baris sekaligus; setiap salinan tepat setelah baris aslinya. */
+export function duplicateTableRows(t: VolumeTable, rowIds: readonly string[]): VolumeTable {
+  const want = new Set(rowIds);
+  let next = t;
+  for (const id of t.rows.map((r) => r.id)) if (want.has(id)) next = duplicateTableRow(next, id);
+  return next;
+}
+
+export interface BlockFillPreview {
+  table: VolumeTable;
+  changed: number;
+  errors: VolumeIssue[];
+}
+
+const rawTextOf = (c: VolumeCell | undefined): string =>
+  c ? (typeof c.raw === "string" ? c.raw : typeof c.value === "number" ? String(c.value) : typeof c.value === "string" ? c.value : "") : "";
+
+/**
+ * Isi ke bawah/kanan untuk SELURUH rentang: baris/kolom pertama rentang menjadi
+ * sumber, sisanya diisi relatif seperti tarik-isi (rumus menggeser rujukan).
+ */
+export function previewFillRange(t: VolumeTable, s: GridSelection, columnIds: readonly string[], dir: "down" | "right"): BlockFillPreview {
+  const size = selectionSize(s);
+  const slots = formulaColumnOrder(t);
+  let next: VolumeTable = { ...t, rows: t.rows.map((r) => ({ ...r, cells: { ...r.cells } })) };
+  const errors: VolumeIssue[] = [];
+  let changed = 0;
+  if ((dir === "down" && size.rows < 2) || (dir === "right" && size.cols < 2))
+    return { table: t, changed: 0, errors: [issue(VOLUME_ISSUE_CODES.CELL, "error", dir === "down" ? "pilih lebih dari satu baris (atau isi dari baris di atas)" : "pilih lebih dari satu kolom (atau isi dari kolom kiri)")] };
+  const ids = columnIds.slice(s.c1, s.c2 + 1);
+  const fillOne = (r: number, targetColId: string, sourceText: string, dCol: number, dRow: number) => {
+    const targetCol = columnById(t, targetColId);
+    if (!targetCol) return;
+    if (!dCol && !dRow) return;
+    const text = fillValue(sourceText, dCol, dRow);
+    const base: VolumeCell = { ...(next.rows[r].cells[targetColId] ?? {}), raw: text };
+    const ev = evaluateTableCell(base, targetCol, tableFormulaContext(next, r));
+    if (ev.status === "error") errors.push(issue(VOLUME_ISSUE_CODES.CELL, "error", `${targetCol.name} baris ${r + 1}: ${ev.msg ?? "nilai tidak sah"}`));
+    next.rows[r] = { ...next.rows[r], cells: { ...next.rows[r].cells, [targetColId]: ev } };
+    changed++;
+  };
+  if (dir === "down") {
+    // Tiap kolom: baris teratas rentang menjadi sumber untuk baris di bawahnya.
+    for (const colId of ids) {
+      const sourceText = rawTextOf(t.rows[s.r1]?.cells[colId]);
+      if (!sourceText) continue;
+      for (let r = s.r1 + 1; r <= s.r2; r++) fillOne(r, colId, sourceText, 0, r - s.r1);
+    }
+  } else {
+    // Tiap baris: kolom terkiri rentang menjadi sumber untuk kolom di kanannya.
+    for (let r = s.r1; r <= s.r2; r++) {
+      const sourceText = rawTextOf(t.rows[r]?.cells[ids[0]]);
+      if (!sourceText) continue;
+      for (let ci = 1; ci < ids.length; ci++) fillOne(r, ids[ci], sourceText, slots.indexOf(ids[ci]) - slots.indexOf(ids[0]), 0);
+    }
+  }
+  return { table: next, changed, errors };
+}
+

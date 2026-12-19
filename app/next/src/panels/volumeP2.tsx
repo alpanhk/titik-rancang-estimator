@@ -2,8 +2,8 @@
 // P2 (A2) - WORKSHEET VOLUME pada panel yang ada + kalkulator.
 // Kontrak: P/agen/1/api.md §7.1/§8. Ribbon dan gaya panel lama dipertahankan.
 // Hitung/rumus selalu lewat mesin P3 (volumeP3.ts); tulis proyek lewat transaksi P1.
-import { useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { Check, ChevronDown, ChevronLeft, ChevronRight, EyeOff, Plus, RotateCcw, Settings2, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, EyeOff, Plus, RotateCcw, Search, Settings2, Trash2, X } from "lucide-react";
 import { cls } from "@/core/cls";
 import { fmt, parseNum } from "@/core/format";
 import type { VolKind, VolRow, VolumeCell, VolumeColumn, VolumeTable as VolumeTableModel, VolumeUnit, WorkItem } from "@/domain/types";
@@ -22,34 +22,43 @@ import {
   cellDisplay,
   cellRawText,
   cellStatus,
+  clearTableRange,
   columnDeleteBlockers,
-  duplicateTableRow,
+  duplicateTableRows,
   evaluateTable,
   insertSuggestion,
+  insertTableRows,
   locationHint,
   moveColumnInTable,
   newVolumeWorksheet,
   normalizeColumnPrefs,
+  normalizeSelection,
   orderedColumns,
   outputCandidates,
   parseTabularText,
   previewFill,
+  previewFillRange,
   previewTablePaste,
   removeColumnPermanently,
   removeTableRows,
   renameColumn,
   restoreDefaultColumns,
+  selectionSize,
   setColumnDec,
   setColumnDecimals,
   setColumnLabel,
   setColumnUnit,
+  setColumnWidth,
   setColumnWidthInTable,
   tableFormulaContext,
+  tableRangeRowIds,
+  tableRangeTsv,
   tableToTsv,
   toggleColumnHidden,
   visibleColumns,
   wordAt,
   type FillPreview,
+  type GridSelection,
   type TablePastePreview,
   type VolColumnPrefs,
 } from "@/domain/volumeP2";
@@ -58,6 +67,8 @@ import { columnDeleteImpact } from "@/domain/volumeP9";
 import { ReferencePicker } from "@/panels/volumeP4";
 import { ParameterPicker } from "@/panels/volumeP5";
 import { collectProjectParameters } from "@/domain/volumeP5";
+import { dropWorksheetDraft, getWorksheetDraft, restorableDraftText, saveWorksheetDraft, worksheetDraftKey } from "@/panels/worksheetDrafts";
+export { clearWorksheetDrafts, worksheetDraftCount } from "@/panels/worksheetDrafts";
 import { redo, setActiveVolumeTable, setVolumeCell, setVolumeTable, undo, useVolumeBlock } from "@/state/project";
 import { useUi } from "@/state/ui";
 import { Empty, useCtxRow } from "./common";
@@ -275,17 +286,29 @@ export function VolumeTable({ panelId, itemId, readOnly }: VolumeTableProps) {
   const prefs = useMemo(() => normalizeColumnPrefs(rawPrefs), [rawPrefs]);
   const setPrefs = (next: VolColumnPrefs) => setPrefsRaw(next);
   const [freeze, setFreeze] = useUi<boolean>(`vol.freeze:${panelId}`, true);
+  const [freezeCount, setFreezeCount] = useUi<number>(`vol.freezeCount:${panelId}`, 3);
   const [focus, setFocus] = useState<Focus>({ r: 0, c: "" });
+  const [anchor, setAnchor] = useState<Focus | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
+  const [restoredDraft, setRestoredDraft] = useState(false);
   const [menuCol, setMenuCol] = useState<string | null>(null);
   const [showPicker, setShowPicker] = useState(false);
   const [bulk, setBulk] = useState<Bulk>(null);
   const [fillFrom, setFillFrom] = useState<Focus | null>(null);
   const [fillTo, setFillTo] = useState<Focus | null>(null);
+  const [find, setFind] = useState<{ q: string; idx: number; open: boolean } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const findRef = useRef<HTMLInputElement | null>(null);
+  const dragRef = useRef(false);
+  const draggedRef = useRef(false);
+  const resizeRef = useRef<{ colId: string; startX: number; startW: number } | null>(null);
+  const prefsRef = useRef(prefs);
+  useEffect(() => {
+    prefsRef.current = prefs;
+  }, [prefs]);
 
   const cols = useMemo(() => (active ? visibleColumns(active, prefs) : []), [active, prefs]);
   const allCols = useMemo(() => (active ? orderedColumns(active, prefs) : []), [active, prefs]);
@@ -298,107 +321,270 @@ export function VolumeTable({ panelId, itemId, readOnly }: VolumeTableProps) {
   const locHint = locationHint(ctx?.meta);
   const outCol = active ? tableOutputColumn(active) : undefined;
 
+  // Q2: rentang aktif (jangkar + fokus). Tanpa jangkar = satu sel.
+  const sel: GridSelection | null = useMemo(() => {
+    if (!active || !cols.length) return null;
+    const f = { r: focus.r, c: Math.max(0, cols.findIndex((c) => c.id === focus.c)) };
+    const a = anchor ? { r: anchor.r, c: Math.max(0, cols.findIndex((c) => c.id === anchor.c)) } : f;
+    return normalizeSelection(a, f, active.rows.length, cols.length);
+  }, [active, cols, focus.r, focus.c, anchor]);
+  const selSize = sel ? selectionSize(sel) : { rows: 1, cols: 1, cells: 1 };
+  const selColIds = sel ? cols.slice(sel.c1, sel.c2 + 1).map((c) => c.id) : [];
+  const inSelection = (ri: number, vi: number): boolean => !!sel && ri >= sel.r1 && ri <= sel.r2 && vi >= sel.c1 && vi <= sel.c2;
+
+  // Draf edit lintas tab/panel/tabel: simpan setiap ketikan; pulihkan hanya bila
+  // isi dasar sel belum berubah. Commit/Esc menghapus draf.
+  const draftKeyAt = (r: number, col: VolumeColumn): string | null =>
+    item && active && active.rows[r] ? worksheetDraftKey(panelId, item.id, active.id, active.rows[r].id, col.id) : null;
+  const updateEditing = (next: Editing) => {
+    setEditing(next);
+    const key = focusCol ? draftKeyAt(focus.r, focusCol) : null;
+    if (key) saveWorksheetDraft(key, { text: next.text, caret: next.caret, base: cellRawText(focusRow, focusCol) });
+  };
+  const focusGridSoon = () => requestAnimationFrame(() => gridRef.current?.focus());
+
+  // Berganti tabel/sheet/pekerjaan: edit yang belum commit tidak dibuang, hanya
+  // disimpan sebagai draf (pulih saat sel yang sama dibuka lagi).
+  const resetGridState = () => {
+    setAnchor(null);
+    setEditing(null);
+    setRestoredDraft(false);
+    setFocus({ r: 0, c: "" });
+    setFind((f) => (f ? { ...f, idx: 0 } : f));
+  };
+
+  // Selama masih mengedit, tutup jendela harus memperingatkan (draf tetap ada di memori).
+  const isEditing = !!editing;
+  useEffect(() => {
+    if (!isEditing) return;
+    const on = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "Ada sel worksheet yang masih diedit dan belum disimpan.";
+      return e.returnValue;
+    };
+    window.addEventListener("beforeunload", on);
+    return () => window.removeEventListener("beforeunload", on);
+  }, [isEditing]);
+
   const write = (next: VolumeTableModel, label: string): boolean => (item ? setVolumeTable(item.id, next, label) : false);
 
-  const moveFocus = (dr: number, dc: number) => {
+  const moveFocus = (dr: number, dc: number, opts: { wrap?: boolean; extend?: boolean } = {}) => {
     if (!cols.length || !active) return;
     const ci = Math.max(0, cols.findIndex((c) => c.id === (focusCol?.id ?? cols[0].id)));
-    const ni = Math.max(0, Math.min(cols.length - 1, ci + dc));
-    const nr = Math.max(0, Math.min(Math.max(0, active.rows.length - 1), focus.r + dr));
+    let ni = ci + dc;
+    let nr = focus.r + dr;
+    if (opts.wrap && dc) {
+      if (ni < 0) {
+        ni = cols.length - 1;
+        nr -= 1;
+      } else if (ni >= cols.length) {
+        ni = 0;
+        nr += 1;
+      }
+    }
+    ni = Math.max(0, Math.min(cols.length - 1, ni));
+    nr = Math.max(0, Math.min(Math.max(0, active.rows.length - 1), nr));
+    if (opts.extend) setAnchor((a) => a ?? focus);
+    else setAnchor(null);
     setFocus({ r: nr, c: cols[ni].id });
+  };
+
+  const jumpTo = (r: number, c: string, extend = false) => {
+    if (!cols.length || !active) return;
+    if (extend) setAnchor((a) => a ?? focus);
+    else setAnchor(null);
+    setFocus({ r: Math.max(0, Math.min(Math.max(0, active.rows.length - 1), r)), c });
   };
 
   const beginEdit = (r: number, col: VolumeColumn, text?: string) => {
     if (readOnly) return;
-    const t = text ?? cellRawText(active?.rows[r], col);
+    const raw = cellRawText(active?.rows[r], col);
+    const key = draftKeyAt(r, col);
+    let t = text ?? raw;
+    let restored = false;
+    if (text === undefined && key) {
+      const restoredText = restorableDraftText(key, raw);
+      if (restoredText !== null) {
+        t = restoredText;
+        restored = true;
+      }
+    }
     setFocus({ r, c: col.id });
     setEditing({ text: t, caret: t.length });
+    setRestoredDraft(restored);
+    if (key) saveWorksheetDraft(key, { text: t, caret: t.length, base: raw });
     setTimeout(() => inputRef.current?.focus(), 0);
   };
 
   const commitEdit = (move?: "down" | "right" | "left" | "up") => {
+    // Lepaskan fokus editor lebih dulu: event select susulan sesudah Enter
+    // (dari input yang sama) tidak boleh menimpa editor yang sudah ditutup.
+    inputRef.current?.blur();
     if (!editing || !active || !item) {
       setEditing(null);
+      focusGridSoon();
       return;
     }
     const row = active.rows[focus.r];
     const col = focusCol;
+    const key = col ? draftKeyAt(focus.r, col) : null;
+    let saved = true;
     if (row && col) {
       const ctxR = tableFormulaContext(active, focus.r);
       let cell: VolumeCell = {};
       if (editing.text.trim() !== "") {
         cell = evaluateTableCell({ raw: editing.text }, col, ctxR);
       }
-      setVolumeCell(item.id, active.id, row.id, col.id, cell, "Ubah sel worksheet volume");
+      saved = setVolumeCell(item.id, active.id, row.id, col.id, cell, "Ubah sel worksheet volume");
     }
+    if (key && saved) dropWorksheetDraft(key);
     setEditing(null);
+    setRestoredDraft(false);
     if (move === "down") moveFocus(1, 0);
     else if (move === "up") moveFocus(-1, 0);
     else if (move === "right") moveFocus(0, 1);
     else if (move === "left") moveFocus(0, -1);
+    focusGridSoon();
   };
 
-  const onCellClick = (r: number, col: VolumeColumn) => {
+  const cancelEdit = () => {
+    inputRef.current?.blur();
+    const key = focusCol ? draftKeyAt(focus.r, focusCol) : null;
+    if (key) dropWorksheetDraft(key);
+    setEditing(null);
+    setRestoredDraft(false);
+    focusGridSoon();
+  };
+
+  const onCellClick = (e: ReactMouseEvent<HTMLTableCellElement>, r: number, col: VolumeColumn) => {
+    if (draggedRef.current) {
+      draggedRef.current = false;
+      gridRef.current?.focus();
+      return;
+    }
     if (active && editing && editing.text.trim().startsWith("=")) {
       const addr = tableCellAddress(active, col.id, r + 1);
       const before = editing.text.slice(0, editing.caret);
       const after = editing.text.slice(editing.caret);
       const next = `${before}${addr}${after}`;
-      setEditing({ text: next, caret: before.length + addr.length });
+      updateEditing({ text: next, caret: before.length + addr.length });
       setTimeout(() => inputRef.current?.focus(), 0);
       return;
     }
-    setEditing(null);
-    setFocus({ r, c: col.id });
+    if (editing) commitEdit();
+    if (e.shiftKey) {
+      setAnchor((a) => a ?? focus);
+      setFocus({ r, c: col.id });
+    } else {
+      setAnchor(null);
+      setFocus({ r, c: col.id });
+    }
     gridRef.current?.focus();
   };
 
   const editInputKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
       e.preventDefault();
-      commitEdit("down");
+      e.stopPropagation();
+      commitEdit(e.shiftKey ? "up" : "down");
     } else if (e.key === "Tab") {
       e.preventDefault();
+      e.stopPropagation();
       commitEdit(e.shiftKey ? "left" : "right");
     } else if (e.key === "Escape") {
       e.preventDefault();
-      setEditing(null);
+      e.stopPropagation();
+      cancelEdit();
     }
   };
 
   const gridKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (editing) return;
     const ctrl = e.ctrlKey || e.metaKey;
-    if (ctrl && e.key.toLowerCase() === "z") {
+    const k = e.key.toLowerCase();
+    if (ctrl && !e.shiftKey && k === "z") {
       e.preventDefault();
       undo();
       return;
     }
-    if (ctrl && e.key.toLowerCase() === "y") {
+    if (ctrl && (k === "y" || (e.shiftKey && k === "z"))) {
       e.preventDefault();
       redo();
       return;
     }
+    if (ctrl && k === "f") {
+      e.preventDefault();
+      e.stopPropagation();
+      openFind();
+      return;
+    }
+    if (ctrl && k === "d") {
+      e.preventDefault();
+      fillBlock("down");
+      return;
+    }
+    if (ctrl && k === "r") {
+      e.preventDefault();
+      fillBlock("right");
+      return;
+    }
+    if (ctrl && k === "a") {
+      e.preventDefault();
+      if (active && cols.length) {
+        setAnchor({ r: 0, c: cols[0].id });
+        setFocus({ r: Math.max(0, active.rows.length - 1), c: cols[cols.length - 1].id });
+      }
+      return;
+    }
+    if (ctrl && (e.key === "+" || e.key === "=" || e.code === "NumpadAdd")) {
+      e.preventDefault();
+      insertAt(focus.r, "Sisip baris di atas");
+      return;
+    }
+    if (ctrl && (e.key === "-" || e.code === "NumpadSubtract")) {
+      e.preventDefault();
+      deleteSelectedRows();
+      return;
+    }
+    // Ctrl+S sengaja diteruskan ke perintah global Simpan (AppShell).
     switch (e.key) {
       case "ArrowDown":
         e.preventDefault();
-        moveFocus(1, 0);
+        moveFocus(1, 0, { extend: e.shiftKey });
         break;
       case "ArrowUp":
         e.preventDefault();
-        moveFocus(-1, 0);
+        moveFocus(-1, 0, { extend: e.shiftKey });
         break;
       case "ArrowLeft":
         e.preventDefault();
-        moveFocus(0, -1);
+        moveFocus(0, -1, { extend: e.shiftKey });
         break;
       case "ArrowRight":
         e.preventDefault();
-        moveFocus(0, 1);
+        moveFocus(0, 1, { extend: e.shiftKey });
+        break;
+      case "Home":
+        e.preventDefault();
+        if (e.ctrlKey || e.metaKey) jumpTo(0, cols[0]?.id ?? focus.c, e.shiftKey);
+        else jumpTo(focus.r, cols[0]?.id ?? focus.c, e.shiftKey);
+        break;
+      case "End":
+        e.preventDefault();
+        if (e.ctrlKey || e.metaKey) jumpTo(Math.max(0, (active?.rows.length ?? 1) - 1), cols[cols.length - 1]?.id ?? focus.c, e.shiftKey);
+        else jumpTo(focus.r, cols[cols.length - 1]?.id ?? focus.c, e.shiftKey);
+        break;
+      case "PageDown":
+        e.preventDefault();
+        moveFocus(10, 0, { extend: e.shiftKey });
+        break;
+      case "PageUp":
+        e.preventDefault();
+        moveFocus(-10, 0, { extend: e.shiftKey });
         break;
       case "Tab":
         e.preventDefault();
-        moveFocus(0, e.shiftKey ? -1 : 1);
+        moveFocus(0, e.shiftKey ? -1 : 1, { wrap: true });
         break;
       case "Enter":
         e.preventDefault();
@@ -408,13 +594,17 @@ export function VolumeTable({ panelId, itemId, readOnly }: VolumeTableProps) {
         e.preventDefault();
         if (focusRow && focusCol) beginEdit(focus.r, focusCol);
         break;
+      case "Escape":
+        e.preventDefault();
+        setAnchor(null);
+        break;
       case "Delete":
       case "Backspace":
         e.preventDefault();
-        if (item && active && focusRow && focusCol) setVolumeCell(item.id, active.id, focusRow.id, focusCol.id, {}, "Kosongkan sel volume");
+        clearSelection();
         break;
       default:
-        if (!ctrl && e.key.length === 1 && focusRow && focusCol) {
+        if (!ctrl && !e.altKey && e.key.length === 1 && focusRow && focusCol) {
           e.preventDefault();
           beginEdit(focus.r, focusCol, e.key);
         }
@@ -432,15 +622,123 @@ export function VolumeTable({ panelId, itemId, readOnly }: VolumeTableProps) {
   };
 
   const gridCopy = (e: ClipboardEvent<HTMLDivElement>) => {
-    if (editing || !focusCol) return;
-    const row = active?.rows[focus.r];
+    if (editing || !active || !sel) return;
     e.preventDefault();
-    e.clipboardData.setData("text/plain", cellRawText(row, focusCol));
+    e.clipboardData.setData("text/plain", tableRangeTsv(active, sel, selColIds));
+  };
+
+  // ---------- aksi rentang (Q2) ----------
+
+  const clearSelection = () => {
+    if (!item || !active || !sel || readOnly) return;
+    const rowIds = tableRangeRowIds(active, sel);
+    const colIds = cols.slice(sel.c1, sel.c2 + 1).map((c) => c.id);
+    const any = active.rows.some((r, i) => i >= sel.r1 && i <= sel.r2 && colIds.some((id) => !!r.cells[id]));
+    if (!any) return;
+    write(clearTableRange(active, rowIds, colIds), "Kosongkan rentang worksheet");
+  };
+
+  const fillBlock = (dir: "down" | "right") => {
+    if (!active || !sel || readOnly) return;
+    let s = sel;
+    if (dir === "down" && s.r1 === s.r2) {
+      if (s.r1 === 0) {
+        setNotice("Tidak ada baris di atas untuk diisi.");
+        return;
+      }
+      s = { ...s, r1: s.r1 - 1 };
+    }
+    if (dir === "right" && s.c1 === s.c2) {
+      if (s.c1 === 0) {
+        setNotice("Tidak ada kolom di kiri untuk diisi.");
+        return;
+      }
+      s = { ...s, c1: s.c1 - 1 };
+    }
+    const preview = previewFillRange(active, s, cols.map((c) => c.id), dir);
+    if (!preview.changed) {
+      setNotice(preview.errors[0]?.msg ?? "Tidak ada sel sumber terisi.");
+      return;
+    }
+    const ok = write(preview.table, dir === "down" ? "Isi ke bawah worksheet" : "Isi ke kanan worksheet");
+    setNotice(ok ? `${preview.changed} sel diisi ke ${dir === "down" ? "bawah" : "kanan"}.` : "Isi rentang ditolak.");
+    if (ok) {
+      setAnchor({ r: s.r1, c: cols[s.c1]?.id ?? focus.c });
+      setFocus({ r: s.r2, c: cols[s.c2]?.id ?? focus.c });
+    }
+  };
+
+  const insertAt = (index: number, label: string) => {
+    if (!active || readOnly) return;
+    setAnchor(null);
+    write(insertTableRows(active, index), label);
+    setFocus({ r: Math.min(index, active.rows.length), c: focusCol?.id ?? "" });
+  };
+
+  const deleteSelectedRows = () => {
+    if (!active || !sel || readOnly) return;
+    const rowIds = tableRangeRowIds(active, sel);
+    const remaining = active.rows.length - rowIds.length;
+    write(removeTableRows(active, rowIds), "Hapus baris worksheet");
+    setAnchor(null);
+    setFocus({ r: Math.max(0, Math.min(sel.r1, Math.max(0, remaining - 1))), c: focusCol?.id ?? "" });
+  };
+
+  // ---------- cari di worksheet (Ctrl+F) ----------
+
+  const findMatches = useMemo(() => {
+    if (!find?.open || !find.q.trim() || !active) return [] as Focus[];
+    const q = find.q.trim().toLowerCase();
+    const out: Focus[] = [];
+    active.rows.forEach((row, r) => {
+      const er = ev?.rows[r];
+      for (const col of cols) {
+        const cell = er?.cells[col.id] ?? row.cells[col.id];
+        const text = `${cellDisplay(cell, { ...col, dec: decOf(col, prefs) })} ${cellRawText(row, col)}`.toLowerCase();
+        if (text.includes(q)) out.push({ r, c: col.id });
+      }
+    });
+    return out;
+  }, [find, active, cols, ev, prefs]);
+
+  const gotoFind = (i: number) => {
+    if (!findMatches.length) return;
+    const idx = ((i % findMatches.length) + findMatches.length) % findMatches.length;
+    const m = findMatches[idx];
+    setAnchor(null);
+    setFocus(m);
+    setFind((f) => (f ? { ...f, idx } : f));
+    requestAnimationFrame(() => {
+      const rowId = active?.rows[m.r]?.id;
+      const el = rowId ? gridRef.current?.querySelector(`[data-testid="vp2-cell-${rowId}-${m.c}"]`) : null;
+      el?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    });
+  };
+
+  const openFind = () => {
+    setFind((f) => ({ q: f?.q ?? "", idx: 0, open: true }));
+    setTimeout(() => findRef.current?.focus(), 0);
+  };
+
+  const closeFind = () => {
+    setFind(null);
+    focusGridSoon();
+  };
+
+  const findKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter" || e.key === "F3") {
+      e.preventDefault();
+      gotoFind((find?.idx ?? 0) + (e.shiftKey ? -1 : 1));
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      closeFind();
+    }
   };
 
   const startFill = (e: PointerEvent<HTMLSpanElement>) => {
     if (readOnly || !focusCol) return;
     e.preventDefault();
+    e.stopPropagation();
     setFillFrom({ r: focus.r, c: focusCol.id });
     setFillTo(null);
   };
@@ -463,6 +761,55 @@ export function VolumeTable({ panelId, itemId, readOnly }: VolumeTableProps) {
     setFillTo(null);
   };
 
+  // Q2: seleksi rentang dengan mouse (tekan lalu tarik), plus pemulihan fokus.
+  const startRangeDrag = (e: PointerEvent<HTMLTableCellElement>, r: number, col: VolumeColumn) => {
+    if (e.button !== 0 || editing) return;
+    dragRef.current = true;
+    draggedRef.current = false;
+    setAnchor({ r, c: col.id });
+    setFocus({ r, c: col.id });
+  };
+  const enterCell = (r: number, col: VolumeColumn) => {
+    if (fillFrom) {
+      setFillTo({ r, c: col.id });
+      return;
+    }
+    if (!dragRef.current) return;
+    if (r !== focus.r || col.id !== focus.c) draggedRef.current = true;
+    setFocus({ r, c: col.id });
+  };
+  const endPointer = () => {
+    dragRef.current = false;
+    endFill();
+    if (draggedRef.current) setTimeout(() => (draggedRef.current = false), 0);
+  };
+
+  // Q2: ubah lebar kolom dengan menarik tepi header (tersimpan sebagai preferensi tampilan).
+  const onResizeDown = (e: PointerEvent<HTMLSpanElement>, col: VolumeColumn) => {
+    e.preventDefault();
+    e.stopPropagation();
+    resizeRef.current = { colId: col.id, startX: e.clientX, startW: colWidthOf(col, prefsRef.current) };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+  const onResizeMove = (e: PointerEvent<HTMLSpanElement>) => {
+    const rs = resizeRef.current;
+    if (!rs) return;
+    const w = Math.max(40, Math.min(480, Math.round(rs.startW + e.clientX - rs.startX)));
+    setPrefs(setColumnWidth(prefsRef.current, rs.colId, w));
+  };
+  const onResizeUp = () => {
+    if (!resizeRef.current) return;
+    resizeRef.current = null;
+    setNotice("Lebar kolom disimpan sebagai preferensi tampilan.");
+  };
+  const onResizeKey = (e: KeyboardEvent<HTMLSpanElement>, col: VolumeColumn) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    const w = colWidthOf(col, prefsRef.current) + (e.key === "ArrowRight" ? 8 : -8);
+    setPrefs(setColumnWidth(prefsRef.current, col.id, w));
+    setNotice("Lebar kolom disimpan sebagai preferensi tampilan.");
+  };
+
   const applyBulk = () => {
     if (!bulk || !item) return;
     if (bulk.kind === "paste") {
@@ -473,6 +820,7 @@ export function VolumeTable({ panelId, itemId, readOnly }: VolumeTableProps) {
       setNotice(ok ? `${bulk.preview.changed} sel diisi relatif/absolut.` : "Isi drag ditolak.");
     }
     setBulk(null);
+    focusGridSoon();
   };
 
   const ensureTable = () => {
@@ -488,13 +836,12 @@ export function VolumeTable({ panelId, itemId, readOnly }: VolumeTableProps) {
   };
 
   const duplicateRow = () => {
-    if (!active || !focusRow) return;
-    write(duplicateTableRow(active, focusRow.id), "Duplikat baris volume");
+    if (!active || !sel) return;
+    write(duplicateTableRows(active, tableRangeRowIds(active, sel)), "Duplikat baris volume");
   };
 
   const deleteFocusedRow = () => {
-    if (!active || !focusRow) return;
-    write(removeTableRows(active, [focusRow.id]), "Hapus baris volume");
+    deleteSelectedRows();
   };
 
   const paramExamples = useMemo(() => {
@@ -542,8 +889,9 @@ export function VolumeTable({ panelId, itemId, readOnly }: VolumeTableProps) {
   const outputTotal = ev?.output ?? { value: 0, filled: 0 };
   const outDec = outCol ? decOf(outCol, prefs) : 2;
 
+  const freezeLimit = Math.max(1, Math.min(cols.length, Math.floor(freezeCount) || 3));
   const stickyStyle = (visibleIndex: number): React.CSSProperties => {
-    if (!freeze || visibleIndex >= 3) return {};
+    if (!freeze || visibleIndex >= freezeLimit) return {};
     let left = 0;
     for (let i = 0; i < visibleIndex; i++) left += colWidthOf(cols[i], prefs);
     return { position: "sticky", left, zIndex: 3, background: "var(--bg, #fff)" };
@@ -587,7 +935,7 @@ export function VolumeTable({ panelId, itemId, readOnly }: VolumeTableProps) {
         <div style={{ padding: 8 }}>
           <div className="muted small">Banyak tabel aktif tanpa pilihan jelas - pilih SATU tabel (tabel lain tidak dijumlahkan):</div>
           {tables.map((t) => (
-            <button key={t.id} className="btn sm" style={{ margin: 2 }} onClick={() => setActiveVolumeTable(item.id, t.id, "Pilih tabel volume aktif")}>
+            <button key={t.id} className="btn sm" style={{ margin: 2 }} onClick={() => { resetGridState(); setActiveVolumeTable(item.id, t.id, "Pilih tabel volume aktif"); }}>
               {t.name}
             </button>
           ))}
@@ -596,7 +944,7 @@ export function VolumeTable({ panelId, itemId, readOnly }: VolumeTableProps) {
         <>
           <div className="vp2-toolbar" data-testid="vp2-toolbar" style={{ display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center" }}>
             {tables.length > 1 ? (
-              <select className="ni" data-testid="vp2-table-select" value={active.id} onChange={(e) => setActiveVolumeTable(item.id, e.target.value, "Pilih tabel volume aktif")} title="Tabel aktif (satu keluaran)" style={{ maxWidth: 150 }}>
+              <select className="ni" data-testid="vp2-table-select" value={active.id} onChange={(e) => { resetGridState(); setActiveVolumeTable(item.id, e.target.value, "Pilih tabel volume aktif"); }} title="Tabel aktif (satu keluaran)" style={{ maxWidth: 150 }}>
                 {tables.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.name}
@@ -612,12 +960,32 @@ export function VolumeTable({ panelId, itemId, readOnly }: VolumeTableProps) {
               <Plus />
               <span className="lbl">Baris</span>
             </button>
-            <button className="tbtn" data-testid="vp2-dup-row" disabled={readOnly} onClick={duplicateRow} title="Duplikat baris terpilih">
+            <button className="tbtn" data-testid="vp2-insert-above" disabled={readOnly} onClick={() => insertAt(focus.r, "Sisip baris di atas")} title="Sisip baris di atas sel aktif (Ctrl++)">
+              <ArrowUp />
+              <span className="lbl">Sisip ↑</span>
+            </button>
+            <button className="tbtn" data-testid="vp2-insert-below" disabled={readOnly} onClick={() => insertAt(focus.r + 1, "Sisip baris di bawah")} title="Sisip baris di bawah sel aktif">
+              <ArrowDown />
+              <span className="lbl">Sisip ↓</span>
+            </button>
+            <button className="tbtn" data-testid="vp2-dup-row" disabled={readOnly} onClick={duplicateRow} title="Duplikat baris rentang terpilih">
               <ChevronDown />
               <span className="lbl">Duplikat</span>
             </button>
-            <button className="tbtn" data-testid="vp2-del-row" disabled={readOnly} onClick={deleteFocusedRow} title="Hapus baris terpilih">
+            <button className="tbtn" data-testid="vp2-del-row" disabled={readOnly} onClick={deleteFocusedRow} title="Hapus baris rentang terpilih (Ctrl+-)">
               <Trash2 />
+            </button>
+            <button className="tbtn" data-testid="vp2-fill-down" disabled={readOnly} onClick={() => fillBlock("down")} title="Isi ke bawah dari baris pertama rentang (Ctrl+D)">
+              <ChevronDown />
+              <span className="lbl">Isi ↓</span>
+            </button>
+            <button className="tbtn" data-testid="vp2-fill-right" disabled={readOnly} onClick={() => fillBlock("right")} title="Isi ke kanan dari kolom pertama rentang (Ctrl+R)">
+              <ChevronRight />
+              <span className="lbl">Isi →</span>
+            </button>
+            <button className="tbtn" data-testid="vp2-find" onClick={() => (find?.open ? closeFind() : openFind())} aria-pressed={!!find?.open} title="Cari di worksheet (Ctrl+F)">
+              <Search />
+              <span className="lbl">Cari</span>
             </button>
             <span style={{ width: 6 }} />
             <button className="tbtn" data-testid="vp2-add-column" onClick={() => setShowPicker((v) => !v)} title="+ Kolom: parameter yang sudah ada dahulu">
@@ -635,9 +1003,9 @@ export function VolumeTable({ panelId, itemId, readOnly }: VolumeTableProps) {
               <Check />
               <span className="lbl">Simpan susunan</span>
             </button>
-            <button className={cls("tbtn")} data-testid="vp2-freeze" aria-pressed={!!freeze} onClick={() => setFreeze(!freeze)} title="Bekukan header dan kolom identitas">
+            <button className={cls("tbtn")} data-testid="vp2-freeze" aria-pressed={!!freeze} onClick={() => setFreeze(!freeze)} title={`Bekukan header dan ${freezeLimit} kolom kiri (menu header: Bekukan s/d sini)`}>
               <Settings2 />
-              <span className="lbl">{freeze ? "Beku" : "Bebas"}</span>
+              <span className="lbl">{freeze ? `Beku ${freezeLimit}` : "Bebas"}</span>
             </button>
             <span style={{ width: 6 }} />
             <button className="tbtn" data-testid="vp2-undo" onClick={() => undo()} title="Urungkan (Ctrl+Z)">
@@ -710,6 +1078,35 @@ export function VolumeTable({ panelId, itemId, readOnly }: VolumeTableProps) {
             </button>
           </div>
 
+          {find?.open ? (
+            <div data-testid="vp2-find" style={{ display: "flex", alignItems: "center", gap: 4, border: "1px solid var(--line2)", borderRadius: 4, padding: "2px 4px" }}>
+              <Search size={13} aria-hidden />
+              <input
+                ref={findRef}
+                className="ni"
+                data-testid="vp2-find-input"
+                aria-label="Cari di worksheet"
+                placeholder="Cari teks/nilai… (Enter berikutnya, Shift+Enter sebelumnya, Esc tutup)"
+                value={find.q}
+                onChange={(e) => setFind({ q: e.target.value, idx: 0, open: true })}
+                onKeyDown={findKey}
+                style={{ flex: 1, minWidth: 120 }}
+              />
+              <span className="muted small" data-testid="vp2-find-count">
+                {findMatches.length ? `${Math.min(find.idx + 1, findMatches.length)}/${findMatches.length}` : "tidak ada"}
+              </span>
+              <button className="tbtn" data-testid="vp2-find-prev" onClick={() => gotoFind((find.idx ?? 0) - 1)} title="Hasil sebelumnya (Shift+Enter)" disabled={!findMatches.length}>
+                <ChevronLeft />
+              </button>
+              <button className="tbtn" data-testid="vp2-find-next" onClick={() => gotoFind((find.idx ?? 0) + 1)} title="Hasil berikutnya (Enter)" disabled={!findMatches.length}>
+                <ChevronRight />
+              </button>
+              <button className="tbtn" data-testid="vp2-find-close" onClick={closeFind} title="Tutup (Esc) dan kembali ke grid">
+                <X />
+              </button>
+            </div>
+          ) : null}
+
           {showPicker ? (
             <div data-testid="vp2-param-picker" style={{ border: "1px solid var(--line2)", borderRadius: 4, maxHeight: 320, display: "flex", flexDirection: "column", overflow: "auto" }}>
               <div className="muted small" style={{ padding: "4px 6px" }}>
@@ -746,23 +1143,41 @@ export function VolumeTable({ panelId, itemId, readOnly }: VolumeTableProps) {
               placeholder={focusCol?.type === "formula" || focusCol?.type === "number" ? "=PJG*LBR*TINGGI atau ketik angka" : "isi sel"}
               value={editing ? editing.text : cellRawText(focusRow, focusCol)}
               onFocus={() => {
-                if (!editing && focusCol) setEditing({ text: cellRawText(focusRow, focusCol), caret: cellRawText(focusRow, focusCol).length });
+                if (editing || !focusCol) return;
+                const raw = cellRawText(focusRow, focusCol);
+                const key = draftKeyAt(focus.r, focusCol);
+                const restoredText = key ? restorableDraftText(key, raw) : null;
+                if (restoredText !== null) {
+                  const d = getWorksheetDraft(key!);
+                  setEditing({ text: restoredText, caret: d?.caret ?? restoredText.length });
+                  setRestoredDraft(true);
+                } else {
+                  setEditing({ text: raw, caret: raw.length });
+                  setRestoredDraft(false);
+                }
               }}
-              onChange={(e) => setEditing({ text: e.target.value, caret: e.target.selectionStart ?? e.target.value.length })}
+              onChange={(e) => updateEditing({ text: e.target.value, caret: e.target.selectionStart ?? e.target.value.length })}
               onKeyDown={editInputKey}
               onSelect={(e) => {
                 const el = e.currentTarget;
-                if (editing) setEditing({ ...editing, caret: el.selectionStart ?? editing.text.length });
+                // Event select susulan sesudah Enter/Esc tidak boleh menimpa editor yang ditutup.
+                if (document.activeElement !== el || !editing) return;
+                updateEditing({ ...editing, caret: el.selectionStart ?? editing.text.length });
               }}
               disabled={readOnly}
               style={{ flex: 1, minWidth: 100 }}
             />
+            {restoredDraft ? (
+              <span className="chip warn" data-testid="vp2-draft-restored" title="Ketikan yang belum disimpan dipulihkan dari draf sel">
+                draf
+              </span>
+            ) : null}
             {editing ? (
               <>
                 <button className="tbtn" data-testid="vp2-formula-ok" title="Simpan (Enter)" onClick={() => commitEdit("down")}>
                   <Check />
                 </button>
-                <button className="tbtn" data-testid="vp2-formula-cancel" title="Batal (Esc)" onClick={() => setEditing(null)}>
+                <button className="tbtn" data-testid="vp2-formula-cancel" title="Batal (Esc)" onClick={cancelEdit}>
                   <X />
                 </button>
               </>
@@ -778,7 +1193,7 @@ export function VolumeTable({ panelId, itemId, readOnly }: VolumeTableProps) {
                         e.preventDefault();
                         if (!editing) return;
                         const ins = insertSuggestion(editing.text, editing.caret, s);
-                        setEditing({ text: ins.text, caret: ins.caret });
+                        updateEditing({ text: ins.text, caret: ins.caret });
                         setTimeout(() => inputRef.current?.focus(), 0);
                       }}
                     >
@@ -804,6 +1219,9 @@ export function VolumeTable({ panelId, itemId, readOnly }: VolumeTableProps) {
               </button>
               <button className="btn sm" data-testid="vp2-colmenu-width-inc" onClick={() => write(setColumnWidthInTable(active, menu.id, colWidthOf(menu, prefs) + 16), "Lebarkan kolom")} title="Lebarkan">
                 + lebar
+              </button>
+              <button className="btn sm" data-testid="vp2-colmenu-freeze" onClick={() => { setFreeze(true); setFreezeCount(Math.max(1, cols.findIndex((c) => c.id === menu.id) + 1)); }} title="Bekukan kolom dari kiri sampai kolom ini">
+                Bekukan s/d sini
               </button>
               <label className="muted">
                 Label{" "}
@@ -918,12 +1336,26 @@ export function VolumeTable({ panelId, itemId, readOnly }: VolumeTableProps) {
             </div>
           ) : null}
 
-          <div ref={gridRef} className="vp2-grid" data-testid="vp2-grid" role="grid" aria-label="Worksheet volume" tabIndex={0} onKeyDown={gridKey} onPaste={gridPaste} onCopy={gridCopy} onPointerUp={endFill} style={{ overflow: "auto", maxHeight: 420, border: "1px solid var(--line2)", borderRadius: 4, outline: "none" }}>
+          <div
+            ref={gridRef}
+            className="vp2-grid"
+            data-testid="vp2-grid"
+            role="grid"
+            aria-label="Worksheet volume"
+            aria-multiselectable="true"
+            aria-activedescendant={focusRow && focusCol ? `${panelId}-vp2-cell-${focusRow.id}-${focusCol.id}` : undefined}
+            tabIndex={0}
+            onKeyDown={gridKey}
+            onPaste={gridPaste}
+            onCopy={gridCopy}
+            onPointerUp={endPointer}
+            style={{ overflow: "auto", maxHeight: 420, border: "1px solid var(--line2)", borderRadius: 4, outline: "none" }}
+          >
             <table className="tbl hover" style={{ tableLayout: "fixed" }}>
               <thead>
                 <tr>
                   {cols.map((col, vi) => (
-                    <th key={col.id} scope="col" style={{ width: colWidthOf(col, prefs), minWidth: colWidthOf(col, prefs), ...stickyStyle(vi), background: "var(--head, #f3f5f8)" }} title={helpOf(col)}>
+                    <th key={col.id} scope="col" style={{ position: "relative", width: colWidthOf(col, prefs), minWidth: colWidthOf(col, prefs), ...stickyStyle(vi), background: "var(--head, #f3f5f8)" }} title={helpOf(col)}>
                       <span style={{ display: "inline-flex", alignItems: "center", gap: 2 }}>
                         {col.id === active.outputColumnId ? <span title="Keluaran aktif">★</span> : null}
                         <button className="vp2-th" data-testid={`vp2-head-${col.id}`} onClick={() => setMenuCol(menuCol === col.id ? null : col.id)} style={{ border: 0, background: "transparent", padding: 0, font: "inherit", cursor: "pointer", fontWeight: 600 }} title={`${helpOf(col)} - klik untuk menu kolom`}>
@@ -931,6 +1363,19 @@ export function VolumeTable({ panelId, itemId, readOnly }: VolumeTableProps) {
                         </button>
                         {col.unit ? <span className="muted" style={{ fontWeight: 400 }}>({col.unit})</span> : null}
                       </span>
+                      <span
+                        role="separator"
+                        aria-orientation="vertical"
+                        aria-label={`Lebar kolom ${labelOf(col, prefs)} (panah kiri/kanan)`}
+                        tabIndex={0}
+                        data-testid={`vp2-resize-${col.id}`}
+                        title="Tarik atau panah kiri/kanan untuk mengubah lebar kolom"
+                        onPointerDown={(e) => onResizeDown(e, col)}
+                        onPointerMove={onResizeMove}
+                        onPointerUp={onResizeUp}
+                        onKeyDown={(e) => onResizeKey(e, col)}
+                        style={{ position: "absolute", top: 0, right: 0, width: 5, height: "100%", cursor: "col-resize", touchAction: "none" }}
+                      />
                     </th>
                   ))}
                   <th style={{ width: 30 }} />
@@ -949,16 +1394,21 @@ export function VolumeTable({ panelId, itemId, readOnly }: VolumeTableProps) {
                       const stdKey = isStd ? (VOL_STANDARD_KEYS.find((k) => `VCSTD-${k.toUpperCase()}` === col.id) as (typeof VOL_STANDARD_KEYS)[number]) : null;
                       const display = stdKey === "no" ? String(ri + 1) : stdKey === "uraian" ? item.name : stdKey === "sat" ? item.unit ?? "" : cellDisplay(cell, { ...col, dec: decOf(col, prefs) });
                       const editable = !readOnly && !col.locked && stdKey !== "no" && stdKey !== "uraian" && stdKey !== "sat";
+                      const selected = inSelection(ri, vi);
+                      const isRange = selected && !isFocus;
                       return (
                         <td
                           key={col.id}
+                          id={`${panelId}-vp2-cell-${row.id}-${col.id}`}
                           data-testid={`vp2-cell-${row.id}-${col.id}`}
-                          className={cls("vp2-cell", status === "error" && "vp2-err", status === "warn" && "vp2-warn", isFocus && "sel")}
-                          style={{ width: colWidthOf(col, prefs), minWidth: colWidthOf(col, prefs), ...stickyStyle(vi), background: isFocus ? undefined : vi < 3 && freeze ? "var(--bg, #fff)" : undefined }}
+                          data-sel={isFocus ? "active" : isRange ? "range" : undefined}
+                          className={cls("vp2-cell", status === "error" && "vp2-err", status === "warn" && "vp2-warn", isFocus && "sel", isRange && "range")}
+                          style={{ width: colWidthOf(col, prefs), minWidth: colWidthOf(col, prefs), ...stickyStyle(vi), background: isFocus ? undefined : isRange ? "var(--sel-range, #e8f1fd)" : vi < freezeLimit && freeze ? "var(--bg, #fff)" : undefined }}
                           title={cell?.msg ?? helpOf(col)}
-                          onClick={() => onCellClick(ri, col)}
+                          onClick={(e) => onCellClick(e, ri, col)}
                           onDoubleClick={() => editable && beginEdit(ri, col)}
-                          onPointerEnter={() => fillFrom && setFillTo({ r: ri, c: col.id })}
+                          onPointerDown={(e) => startRangeDrag(e, ri, col)}
+                          onPointerEnter={() => enterCell(ri, col)}
                         >
                           {editingHere ? (
                             <input
@@ -966,11 +1416,14 @@ export function VolumeTable({ panelId, itemId, readOnly }: VolumeTableProps) {
                               className="ni"
                               data-testid={`vp2-edit-${row.id}-${col.id}`}
                               value={editing.text}
-                              onChange={(e) => setEditing({ text: e.target.value, caret: e.target.selectionStart ?? e.target.value.length })}
+                              onChange={(e) => updateEditing({ text: e.target.value, caret: e.target.selectionStart ?? e.target.value.length })}
                               onKeyDown={editInputKey}
                               onSelect={(e) => {
                                 const el = e.currentTarget;
-                                setEditing({ text: el.value, caret: el.selectionStart ?? el.value.length });
+                                // Event select susulan sesudah Enter/Esc (input tidak lagi fokus)
+                                // tidak boleh menimpa editor yang sudah ditutup.
+                                if (document.activeElement !== el) return;
+                                updateEditing({ text: el.value, caret: el.selectionStart ?? el.value.length });
                               }}
                               aria-label={`Edit ${labelOf(col, prefs)} baris ${ri + 1}`}
                               autoFocus
@@ -1071,7 +1524,10 @@ export function VolumeTable({ panelId, itemId, readOnly }: VolumeTableProps) {
           ) : null}
 
           <div className="muted small" style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <span>Enter simpan+lompat bawah · Tab/Shift+Tab · Esc batal · F2 edit · panah navigasi · Ctrl+Z/Y undo/redo · Ctrl+C/V tabel dengan pratinjau</span>
+            <span data-testid="vp2-selection-status">
+              Rentang {selSize.rows}×{selSize.cols} ({selSize.cells} sel) · baris {sel ? sel.r1 + 1 : focus.r + 1}–{sel ? sel.r2 + 1 : focus.r + 1}
+            </span>
+            <span>Enter simpan+lompat bawah · Tab/Shift+Tab bungkus baris · Esc batal · F2 edit · panah navigasi · Shift+panah/klik pilih rentang · Ctrl+A semua · Ctrl+C/V dengan pratinjau · Ctrl+D isi bawah · Ctrl+R isi kanan · Ctrl+Z/Y undo/redo · Ctrl+F cari · Ctrl+S simpan</span>
             <span>Satuan dimensi mm/cm/m; presisi tampilan 0-6; kosong ≠ 0.</span>
           </div>
         </>
