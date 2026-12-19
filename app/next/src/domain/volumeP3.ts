@@ -247,7 +247,7 @@ export const FORMULA_MAX_RANGE_CELLS = 100_000;
 export const FORMULA_MAX_ARGS = 255;
 export const FORMULA_MAX_TOKENS = 4096;
 
-const FUNCTION_NAMES = ["SUM", "ROUND", "IF", "MIN", "MAX", "AVERAGE", "SQRT", "PI"] as const;
+const FUNCTION_NAMES = ["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "ROUND", "ROUNDUP", "ROUNDDOWN", "ABS", "SQRT", "POWER", "IF", "AND", "OR", "PI"] as const;
 
 class FormulaError extends Error {}
 
@@ -564,7 +564,10 @@ class Lexer {
     }
     const candidate = this.src.slice(start, end);
     // Nama dikenal terpanjang menang (mis. "VC-P" utuh, "A-B" tetap A − B bila tak dikenal).
+    // Potongan hanya sah pada batas kata: "VC" boleh dari "VC-P", "PI" bukan dari "Pintu".
     for (let len = candidate.length; len > 0; len--) {
+      const after = candidate[len];
+      if (after !== undefined && /[A-Za-z0-9_]/.test(after)) continue;
       const s = candidate.slice(0, len);
       if (this.knownLower.has(s.toLowerCase())) {
         this.pos = start + len;
@@ -744,11 +747,18 @@ class Parser {
     }
     if (t.t === "lb") {
       // [Nama] = nama parameter yang mungkin bertanda hubung/spasi.
-      const inner = this.next();
-      if (inner.t !== "id" && inner.t !== "qid" && inner.t !== "num") throw new FormulaError(`isi "[...]" harus nama parameter (posisi ${inner.pos + 1})`);
-      const rb = this.next();
-      if (rb.t !== "rb") throw new FormulaError(`"]" penutup hilang (posisi ${rb.pos + 1})`);
-      return { k: "name", v: inner.text };
+      // Spasi memecah nama menjadi beberapa token; satukan kembali sampai "]".
+      const parts: string[] = [];
+      for (;;) {
+        const inner = this.peek();
+        if (!inner) throw new FormulaError(`"]" penutup hilang (posisi ${t.pos + 1})`);
+        this.i++;
+        if (inner.t === "rb") break;
+        if (inner.t !== "id" && inner.t !== "qid" && inner.t !== "num") throw new FormulaError(`isi "[...]" harus nama parameter (posisi ${inner.pos + 1})`);
+        parts.push(inner.text);
+      }
+      if (!parts.length) throw new FormulaError(`isi "[...]" kosong (posisi ${t.pos + 1})`);
+      return { k: "name", v: parts.join(" ") };
     }
     if (t.t === "lp") {
       this.enter();
@@ -814,16 +824,30 @@ interface EvalEnv {
 
 const isRange = (v: Value): v is RangeValue => typeof v === "object";
 
-/** Pembulatan setengah menjauhi nol seperti Excel/Rust (bukan Math.round -2,5 = -2). */
-function roundHalfAway(x: number, digits: number): number {
+/** Geser desimal lalu bulatkan dengan `op` pada nilai absolut (tanda dipulihkan). */
+function roundShifted(x: number, digits: number, op: (n: number) => number): number {
   if (!isFinite(x) || x === 0) return x;
   const sign = x < 0 ? -1 : 1;
   const abs = Math.abs(x);
   if (abs >= 1e15) return x; // di luar presisi aman; jangan mengarang digit
   const shifted = Number(`${abs}e${digits}`);
   if (!isFinite(shifted)) return x;
-  const rounded = Math.round(shifted);
-  return sign * Number(`${rounded}e${-digits}`);
+  return sign * Number(`${op(shifted)}e${-digits}`);
+}
+
+/** Pembulatan setengah menjauhi nol seperti Excel/Rust (bukan Math.round -2,5 = -2). */
+function roundHalfAway(x: number, digits: number): number {
+  return roundShifted(x, digits, Math.round);
+}
+
+/** ROUNDUP: selalu menjauhi nol. */
+function roundUpAway(x: number, digits: number): number {
+  return roundShifted(x, digits, Math.ceil);
+}
+
+/** ROUNDDOWN: selalu menuju nol (pemotongan digit). */
+function roundDownToward(x: number, digits: number): number {
+  return roundShifted(x, digits, Math.floor);
 }
 
 class Evaluator {
@@ -877,11 +901,14 @@ class Evaluator {
     return p.value;
   }
 
-  private num(n: Node, where: string): number {
-    const v = this.eval(n);
+  private scalar(v: Value, where: string): number {
     if (isRange(v)) throw new FormulaError(`rentang tidak dapat dipakai di ${where}`);
     if (!isFinite(v)) throw new FormulaError(`hasil ${where} bukan angka berhingga`);
     return v;
+  }
+
+  private num(n: Node, where: string): number {
+    return this.scalar(this.eval(n), where);
   }
 
   private rangeOf(a: CellRef, b: CellRef): RangeValue {
@@ -986,18 +1013,47 @@ class Evaluator {
         if (!xs.length) throw new FormulaError("AVERAGE tanpa angka");
         return xs.reduce((s, x) => s + x, 0) / xs.length;
       }
-      case "ROUND": {
-        if (args.length !== 2) throw new FormulaError("ROUND butuh 2 argumen");
-        const x = this.num(n.args[0], "ROUND");
-        const d = this.num(n.args[1], "ROUND");
-        if (!Number.isInteger(d) || Math.abs(d) > 15) throw new FormulaError("digit ROUND harus bilangan bulat −15..15");
+      case "COUNT":
+        // Hanya nilai numerik: teks/kosong di rentang sudah dibuang oleh rangeOf.
+        return flat().length;
+      case "AND": {
+        const xs = flat();
+        if (!xs.length) throw new FormulaError("AND butuh minimal 1 argumen");
+        return xs.every((x) => x !== 0) ? 1 : 0;
+      }
+      case "OR": {
+        const xs = flat();
+        if (!xs.length) throw new FormulaError("OR butuh minimal 1 argumen");
+        return xs.some((x) => x !== 0) ? 1 : 0;
+      }
+      case "ROUND":
+      case "ROUNDUP":
+      case "ROUNDDOWN": {
+        if (args.length !== 2) throw new FormulaError(`${name} butuh 2 argumen`);
+        const x = this.scalar(args[0], name);
+        const d = this.scalar(args[1], name);
+        if (!Number.isInteger(d) || Math.abs(d) > 15) throw new FormulaError(`digit ${name} harus bilangan bulat −15..15`);
+        if (name === "ROUNDUP") return roundUpAway(x, d);
+        if (name === "ROUNDDOWN") return roundDownToward(x, d);
         return roundHalfAway(x, d);
+      }
+      case "ABS": {
+        if (args.length !== 1) throw new FormulaError("ABS butuh 1 argumen");
+        return Math.abs(this.scalar(args[0], "ABS"));
       }
       case "SQRT": {
         if (args.length !== 1) throw new FormulaError("SQRT butuh 1 argumen");
-        const x = this.num(n.args[0], "SQRT");
+        const x = this.scalar(args[0], "SQRT");
         if (x < 0) throw new FormulaError("SQRT dari angka negatif");
         return Math.sqrt(x);
+      }
+      case "POWER": {
+        if (args.length !== 2) throw new FormulaError("POWER butuh 2 argumen");
+        const a = this.scalar(args[0], "POWER");
+        const b = this.scalar(args[1], "POWER");
+        const out = Math.pow(a, b);
+        if (!isFinite(out)) throw new FormulaError("hasil POWER bukan angka berhingga");
+        return out;
       }
       case "PI": {
         if (args.length !== 0) throw new FormulaError("PI tidak memakai argumen");
@@ -1126,7 +1182,8 @@ function evaluateWith(expr: string, ctx: FormulaContext, lookup?: (key: string) 
  * angka (desimal koma/titik), sel `B2`/`$B$2`, rentang `C3:C8`, operator
  * `+ - * × / ^ %`, kurung, parameter bernama, tabel terstruktur `Tabel[Kolom]`,
  * lintas sheet `Sheet!B2`/`'Nama Sheet'!B2`, pembanding `= <> < > <= >=`.
- * Fungsi: SUM, ROUND, IF (malas), MIN, MAX, AVERAGE, SQRT, PI.
+ * Fungsi: SUM, AVERAGE, MIN, MAX, COUNT, ROUND, ROUNDUP, ROUNDDOWN, ABS, SQRT,
+ * POWER, IF (malas), AND, OR, PI.
  * Tidak pernah menjalankan kode, membaca berkas atau jaringan.
  */
 export function evaluateFormula(expr: string, ctx: FormulaContext = {}): FormulaEvaluation {
