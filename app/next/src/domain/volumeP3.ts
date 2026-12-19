@@ -233,6 +233,8 @@ export interface FormulaContext {
   params?: Readonly<Record<string, number>>;
   /** Konteks lain: sheet (lintas sheet) dan tabel terstruktur. */
   sheets?: Readonly<Record<string, FormulaContext>>;
+  /** Huruf kolom A1 yang kolomnya sudah dihapus permanen; rujukan ke sana = galat eksplisit. */
+  deletedColumns?: ReadonlySet<string>;
   /** true = koma desimal (default otomatis); false = titik desimal. */
   decimalComma?: boolean;
 }
@@ -1042,6 +1044,9 @@ function makeEnv(ctx: FormulaContext, lookup?: (key: string) => number | string 
       if (!sh) throw new FormulaError(`sheet "${ref.sheet}" tidak ditemukan`);
       return normalizedCells(sh).get(ref.key);
     }
+    const letter = /^[A-Z]+/.exec(ref.key)?.[0];
+    if (letter && ctx.deletedColumns?.has(letter))
+      throw new FormulaError(`rujukan ${ref.key} menunjuk kolom ${letter} yang sudah dihapus`);
     if (lookup) {
       const v = lookup(ref.key);
       if (v !== undefined) return v;

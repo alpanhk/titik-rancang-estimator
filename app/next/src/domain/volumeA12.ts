@@ -29,7 +29,35 @@ export function formulaColumnOrder(t: VolumeTable): (string | null)[] {
   return [...slots, ...ids];
 }
 
+/**
+ * Huruf kolom A1 yang slotnya kosong karena kolomnya dihapus permanen.
+ * Dipakai evaluator agar rujukan ke alamat itu menjadi galat eksplisit,
+ * bukan "sel kosong" yang samar.
+ */
+export function deletedFormulaColumns(t: VolumeTable): Set<string> {
+  const out = new Set<string>();
+  formulaColumnOrder(t).forEach((id, ci) => {
+    if (id === null) out.add(columnLetter(ci));
+  });
+  return out;
+}
+
 const paramKey = (name: string): string => name.trim().replace(/[^A-Za-z0-9_]+/g, "_").replace(/^_+|_+$/g, "");
+
+/**
+ * Kolom dalam urutan ALAMAT logis (bukan urutan tampilan). Dipakai saat
+ * membangun parameter/alias agar nama kolom ganda selalu diselesaikan ke
+ * kolom yang sama, berapa pun urutan tampilannya.
+ */
+function logicalColumns(t: VolumeTable): VolumeColumn[] {
+  const byId = new Map(t.columns.map((c) => [c.id, c]));
+  const out: VolumeColumn[] = [];
+  for (const id of formulaColumnOrder(t)) {
+    const c = id ? byId.get(id) : undefined;
+    if (c) out.push(c);
+  }
+  return out;
+}
 
 /**
  * Konteks rumus satu baris worksheet (cermin `volumeP2.tableFormulaContext`):
@@ -41,7 +69,7 @@ export function tableFormulaContextA12(t: VolumeTable, rowIndex: number): Formul
   const slots = new Map(formulaColumnOrder(t).map((id, ci) => [id, ci]));
   for (let ri = 0; ri < t.rows.length; ri++) {
     const row = t.rows[ri];
-    t.columns.forEach((col) => {
+    for (const col of logicalColumns(t)) {
       const ci = slots.get(col.id)!;
       const cell = row.cells[col.id];
       const v = cell?.value;
@@ -52,9 +80,9 @@ export function tableFormulaContextA12(t: VolumeTable, rowIndex: number): Formul
         if (k) params[k] = v;
         params[col.id] = v;
       }
-    });
+    }
   }
-  return { cells, params, decimalComma: true };
+  return { cells, params, deletedColumns: deletedFormulaColumns(t), decimalComma: true };
 }
 
 export interface EvaluatedTableA12 {
@@ -79,7 +107,7 @@ export function evaluateTableA12(t: VolumeTable): EvaluatedTableA12 {
   const isCalculated = (col: VolumeColumn) => ["formula", "number", "percent", "unit"].includes(col.type);
   t.rows.forEach((row, ri) => {
     const aliases = new Map<string, string>();
-    for (const col of t.columns) {
+    for (const col of logicalColumns(t)) {
       const cell = row.cells[col.id];
       if (!cell) continue;
       const key = address(col, ri);
@@ -95,7 +123,7 @@ export function evaluateTableA12(t: VolumeTable): EvaluatedTableA12 {
       }
     }
   });
-  const evaluated = evaluateFormulaSet(entries, { cells: baseCells, decimalComma: true });
+  const evaluated = evaluateFormulaSet(entries, { cells: baseCells, deletedColumns: deletedFormulaColumns(t), decimalComma: true });
   let total = 0;
   let filled = 0;
   t.rows.forEach((row, ri) => {

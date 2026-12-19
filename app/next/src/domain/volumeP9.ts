@@ -1,4 +1,4 @@
-import { formulaColumnOrder } from "./volumeA12";
+import { deletedFormulaColumns, formulaColumnOrder } from "./volumeA12";
 // P9 (A9) — PEMERIKSAAN DATA & AUDIT PERUBAHAN.
 // Kontrak: P/agen/1/api.md bagian 7.7 (aturan ROADMAP P6).
 //
@@ -213,7 +213,7 @@ export function cellIssues(p: Project): VolumeIssue[] {
         const outCol = t.outputColumnId ? t.columns.find((c) => c.id === t.outputColumnId) : undefined;
         for (const row of t.rows) {
           const params = rowParams(t, row);
-          const ctx: FormulaContext = { cells, params };
+          const ctx: FormulaContext = { cells, params, deletedColumns: deletedFormulaColumns(t) };
           const where = { sheetId: sh.sheetId, itemId: it.id, rowId: row.id };
           const berisi = rowHasContent(row);
           for (const [columnId, cell] of Object.entries(row.cells)) {

@@ -651,6 +651,8 @@ export interface FillPreview {
  */
 export function previewFill(t: VolumeTable, from: { rowIndex: number; columnId: string }, to: { rowCount: number; columnCount: number }): FillPreview {
   const colStart = t.columns.findIndex((c) => c.id === from.columnId);
+  const slots = formulaColumnOrder(t);
+  const sourceSlot = slots.indexOf(from.columnId);
   const src = t.rows[from.rowIndex]?.cells[from.columnId];
   const sourceText = src?.raw ?? (typeof src?.value === "number" ? String(src.value) : typeof src?.value === "string" ? src.value : "");
   let next: VolumeTable = { ...t, rows: t.rows.map((r) => ({ ...r, cells: { ...r.cells } })) };
@@ -667,7 +669,10 @@ export function previewFill(t: VolumeTable, from: { rowIndex: number; columnId: 
       const col = t.columns[ci];
       if (!col) continue;
       while (next.rows.length <= ri) next = appendTableRow(next);
-      const text = fillValue(sourceText, dc, dr);
+      // Pergeseran rujukan relatif mengikuti ALAMAT logis (slot), bukan posisi tampilan:
+      // urutan kolom hanyalah presentasi dan tidak boleh mengubah arti rumus.
+      const dCol = slots.indexOf(col.id) - sourceSlot;
+      const text = fillValue(sourceText, dCol, dr);
       const base: VolumeCell = { ...(next.rows[ri].cells[col.id] ?? {}), raw: text };
       const ctx = tableFormulaContext(next, ri);
       const ev = evaluateTableCell(base, col, ctx);
@@ -1041,7 +1046,7 @@ export function columnDeleteBlockers(t: VolumeTable, columnId: string, paramIdEl
   }).length;
   if (filled) out.push(`kolom masih berisi data pada ${filled} baris`);
   if (paramIdElsewhere > 0) out.push(`parameter masih dipakai ${paramIdElsewhere} kolom lain`);
-  const idx = t.columns.findIndex((c) => c.id === columnId);
+  const idx = formulaColumnOrder(t).indexOf(columnId);
   if (idx >= 0) {
     const letter = columnLetter(idx);
     const re = new RegExp(`(^|[^A-Za-z0-9_$])\\$?${letter}\\$?\\d`, "i");
