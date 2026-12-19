@@ -17,7 +17,7 @@ import type { Layout } from "@/docking/model";
 import { isDesktop } from "@/adapters/desktop";
 import { windowO15, type WindowO15Bridge, type WindowO15Closed, type WindowO15Monitor, type WindowO15Ticket } from "@/adapters/windowO15";
 import { apply, layoutStore, openPanel } from "@/state/layout";
-import { getProject, mutateMulti, openProject, projectStore, saveProjectDesktop, saveProjectNow } from "@/state/project";
+import { getProject, mutateMulti, openProject, projectStore, saveProjectDesktop, saveProjectNowLocked } from "@/state/project";
 import { toast } from "@/state/app";
 import { PANELS } from "@/registry/meta";
 import {
@@ -449,7 +449,7 @@ function produksiPorts(): WindowO12Ports {
         const r = await saveProjectDesktop();
         return { ok: r.status === "ok", message: r.message };
       }
-      return saveProjectNow();
+      return saveProjectNowLocked();
     },
     isDirty: () => {
       const s = projectStore.get();

@@ -1,7 +1,7 @@
 "use client";
 // PROJECT STATE — satu sumber data proyek. Terpisah total dari Layout State dan Document State.
 import { baseName, isDesktop, pickProjectFile, readProjectFile, writeProjectFileAtomic } from "@/adapters/desktop";
-import { createStore, uid, useStore } from "@/core/store";
+import { createStore, uid, useStore, type PersistActionResult, type PersistConflict, type PersistCopyResult, type PersistDraft, type PersistReview } from "@/core/store";
 import { RES_MAP } from "@/data/master";
 import { buildSample, defaultInfo, emptyProject, SAMPLE_ID } from "@/data/sample";
 import { applyApproved, snapshotPinMarker, type PriceChangeSet } from "@/domain/catalogProject";
@@ -732,6 +732,12 @@ function flushProjectVerified(): boolean {
   return projectStore.persistState().status === "ok" && verifyProjectPersisted();
 }
 
+/** Varian di bawah kunci lintas-tab untuk jalur asinkron (impor/pemulihan). */
+async function flushProjectVerifiedLocked(): Promise<boolean> {
+  await projectStore.flushLocked();
+  return projectStore.persistState().status === "ok" && verifyProjectPersisted();
+}
+
 /**
  * A12: peringatan eksplisit saat data volume membuat berkas ditulis skema 8.
  * Aplikasi O/lama menolak skema 8 secara eksplisit; itu perlindungan data, bukan
@@ -757,15 +763,53 @@ export function saveProjectNow(): { ok: boolean; message: string } {
   const prevSavedAt = s0.savedAt[id];
   projectStore.set({ dirty: { ...s0.dirty, [id]: 0 }, savedAt: { ...s0.savedAt, [id]: Date.now() } });
   if (flushProjectVerified()) return { ok: true, message: `Proyek tersimpan dan terverifikasi di browser.${note}` };
-  const err = projectStore.persistState().error;
+  const persist = projectStore.persistState();
+  const err = persist.error;
   const cur = projectStore.get();
   const savedAt = { ...cur.savedAt };
   if (prevSavedAt === undefined) delete savedAt[id];
   else savedAt[id] = prevSavedAt;
   projectStore.set({ dirty: { ...cur.dirty, [id]: prevDirty }, savedAt });
   projectStore.flush();
-  return { ok: false, message: `Penyimpanan gagal terverifikasi${err ? `: ${err}` : ""} — perubahan belum ditandai tersimpan` };
+  const prefix = persist.conflict ? "Konflik simpan" : "Penyimpanan gagal terverifikasi";
+  return { ok: false, message: `${prefix}${err ? `: ${err}` : ""} — perubahan belum ditandai tersimpan` };
 }
+
+/**
+ * Seperti saveProjectNow, tetapi transaksi tulis dijalankan di bawah kunci
+ * lintas-tab (Web Locks bila tersedia) sehingga banding-lalu-tulis atomik
+ * terhadap tab lain. Inilah jalur Ctrl+S yang aman untuk tab simultan.
+ */
+export async function saveProjectNowLocked(): Promise<{ ok: boolean; message: string }> {
+  const s0 = projectStore.get();
+  if (!s0.activeId) return { ok: false, message: "Tidak ada proyek aktif" };
+  const id = s0.activeId;
+  const note = schemaLegacyNote(s0.projects[id]);
+  const prevDirty = s0.dirty[id] ?? 0;
+  const prevSavedAt = s0.savedAt[id];
+  projectStore.set({ dirty: { ...s0.dirty, [id]: 0 }, savedAt: { ...s0.savedAt, [id]: Date.now() } });
+  await projectStore.flushLocked();
+  const persist = projectStore.persistState();
+  if (persist.status === "ok" && verifyProjectPersisted()) return { ok: true, message: `Proyek tersimpan dan terverifikasi di browser.${note}` };
+  const cur = projectStore.get();
+  const savedAt = { ...cur.savedAt };
+  if (prevSavedAt === undefined) delete savedAt[id];
+  else savedAt[id] = prevSavedAt;
+  projectStore.set({ dirty: { ...cur.dirty, [id]: prevDirty }, savedAt });
+  const prefix = persist.conflict ? "Konflik simpan" : "Penyimpanan gagal terverifikasi";
+  return { ok: false, message: `${prefix}${persist.error ? `: ${persist.error}` : ""} — perubahan belum ditandai tersimpan` };
+}
+
+// ---------- pemulihan konflik penyimpanan (P0-04) ----------
+// Semua opsi eksplisit: tidak ada penimpaan atau pembuangan diam-diam.
+export const projectPersistConflict = (): PersistConflict | null => projectStore.persistState().conflict ?? null;
+export const reloadProjectLatest = (): PersistActionResult => projectStore.reloadLatest();
+export const saveProjectConflictCopy = (): PersistCopyResult => projectStore.saveConflictCopy();
+export const reviewProjectConflict = (): PersistReview | null => projectStore.reviewConflict();
+export const reconcileProjectConflict = (): PersistActionResult => projectStore.reconcileConflict();
+export const overwriteProjectWithLocal = (): PersistActionResult => projectStore.overwriteWithLocal();
+export const projectDrafts = (): PersistDraft[] => projectStore.drafts();
+export const recoverProjectDraft = (key: string): PersistActionResult => projectStore.recoverDraft(key);
 
 // ---------- Ekspor / impor berkas proyek simulasi ----------
 export interface ImportResult {
@@ -1610,7 +1654,7 @@ export async function importProjectText(rawText: string, opts?: { sourcePath?: s
   const np = v.project;
   const filePaths = opts?.sourcePath ? { ...(s.filePaths ?? {}), [np.id]: opts.sourcePath } : s.filePaths;
   projectStore.set({ projects: { ...s.projects, [np.id]: np }, order: [np.id, ...s.order], activeId: np.id, undo: [], redo: [], savedAt: { ...s.savedAt, [np.id]: Date.now() }, filePaths, log: s.log });
-  if (!flushProjectVerified()) {
+  if (!(await flushProjectVerifiedLocked())) {
     const err = projectStore.persistState().error;
     projectStore.set({ projects: s.projects, order: s.order, activeId: s.activeId, savedAt: s.savedAt, dirty: s.dirty, filePaths: s.filePaths, log: s.log, undo: s.undo, redo: s.redo });
     projectStore.flush();

@@ -24,7 +24,7 @@ import { sinkronLayarO18 } from "@/state/presetO18Wiring";
 import { windowO12Store } from "@/state/windowO12";
 import { PasteReview } from "@/panels/PasteReview";
 import { FindReplace } from "@/panels/FindReplace";
-import { closeProject, deleteProject, getComputed, getProject, hasSchedule, importProjectFile, projectStore, useComputed, useDesktopSave, useProject } from "@/state/project";
+import { closeProject, deleteProject, getComputed, getProject, hasSchedule, importProjectFile, overwriteProjectWithLocal, projectPersistConflict, projectStore, reconcileProjectConflict, reloadProjectLatest, reviewProjectConflict, saveProjectConflictCopy, useComputed, useDesktopSave, useProject } from "@/state/project";
 import { loadBenchProject, runBench } from "@/state/project";
 import { usePUi, useSel, isLocked, selectItem, toggleLock } from "@/state/ui";
 import { Ribbon } from "./Ribbon";
@@ -56,6 +56,51 @@ function SaveIcon({ kind }: { kind: SaveKind }) {
 }
 
 function onSaveIndicatorClick(ind: SaveIndicatorResult) {
+  const konflik = projectPersistConflict();
+  if (konflik) {
+    const tinjau = reviewProjectConflict();
+    openDialog({
+      title: "Konflik Penyimpanan",
+      message: `${tinjau?.summary ?? ind.title}\n\nDraf darurat perubahan tab ini: ${konflik.draftKey ?? "GAGAL ditulis"}.`,
+      danger: true,
+      fields: [
+        {
+          key: "aksi",
+          label: "Tindakan",
+          value: tinjau?.canReconcile ? "gabung" : "tinjau",
+          options: [
+            ["tinjau", "Tinjau perubahan (tanpa mengubah)"],
+            ["salin", "Simpan salinan mandiri"],
+            ...(tinjau?.canReconcile ? ([["gabung", "Rekonsiliasi otomatis (tidak bertabrakan)"]] as [string, string][]) : []),
+            ["muat", "Muat ulang versi terbaru (buang perubahan tab ini)"],
+            ["tulis", "Paksa tulis versi tab ini"],
+          ],
+        },
+      ],
+      okLabel: "Jalankan",
+      onOk: (v) => {
+        const aksi = v.aksi;
+        if (aksi === "tinjau") {
+          const r = reviewProjectConflict();
+          openDialog({
+            title: "Tinjau Konflik",
+            message: r
+              ? `${r.summary}\n\nDiubah tab ini: ${r.localChanged.join(", ") || "—"}\nDiubah tab lain: ${r.remoteChanged.join(", ") || "—"}\nBertabrakan: ${r.conflicting.join(", ") || "tidak ada"}`
+              : "Konflik sudah tidak ada.",
+            onOk: () => undefined,
+          });
+          return;
+        }
+        const r =
+          aksi === "muat" ? reloadProjectLatest()
+          : aksi === "salin" ? saveProjectConflictCopy()
+          : aksi === "gabung" ? reconcileProjectConflict()
+          : overwriteProjectWithLocal();
+        toast(r.message);
+      },
+    });
+    return;
+  }
   if (ind.kind === "failed") {
     const desk = isDesktop();
     openDialog({
@@ -827,6 +872,11 @@ export default function AppShell() {
       // Listener flush pada store terdaftar lebih dulu, jadi status di sini sudah
       // mencerminkan percobaan penulisan terakhir pada beforeunload ini.
       const persist = projectStore.persistState();
+      if (persist.conflict) {
+        e.preventDefault();
+        e.returnValue = "Konflik penyimpanan: tab lain menyimpan revisi lebih baru. Perubahan tab ini ada di draf darurat, tetapi belum tersimpan ke proyek. Ekspor proyek (JSON) sebelum menutup.";
+        return e.returnValue;
+      }
       if (persist.status === "failed") {
         e.preventDefault();
         e.returnValue = "Penyimpanan browser gagal — perubahan belum aman. Ekspor proyek (JSON) sebagai cadangan sebelum menutup.";

@@ -31,7 +31,7 @@ import {
   autoHide, closeBimPanels, closeGroup, closePanel, cycleGroupTab, deleteWorkspace, floatPanel, focusAdjacentGroup, getLayout, hideTimelineIfOpen, isCustomWs, layoutStore, movePanel, openPanel, renameWorkspace, rescueFloats, resetWorkspace, restorePrevLayout,
   saveWorkspace, saveWorkspaceAs, switchWorkspace, toggleMaxPanel, togglePanel, wsName,
 } from "@/state/layout";
-import { closeProject, createProject, duplicateProject, duplicateRows, exportProjectFile, getComputed, getProject, hasSchedule, linkSampleModel, moveToGroup, openProject, openProjectDesktop, projectStore, redo, saveProjectDesktop, saveProjectNow, setVolRows, undo } from "@/state/project";
+import { closeProject, createProject, duplicateProject, duplicateRows, exportProjectFile, getComputed, getProject, hasSchedule, linkSampleModel, moveToGroup, openProject, openProjectDesktop, projectStore, redo, saveProjectDesktop, saveProjectNowLocked, setVolRows, undo } from "@/state/project";
 import { getSel, getUi, isLocked, pkey, selectItem, setUi, toggleLock } from "@/state/ui";
 import { getWindowO12 } from "@/state/windowO12";
 import { pakaiPresetO18, presetCtxO18 } from "@/state/presetO18Wiring";
@@ -137,9 +137,12 @@ function doSave(saveAs = false) {
     else toast("Ekspor gagal: berkas tidak dapat dibuat/diunduh browser — coba lagi");
     return;
   }
-  const r = saveProjectNow();
-  appStore.set({ msg: { text: r.ok ? `Tersimpan — ${r.message}` : `GAGAL MENYIMPAN — ${r.message}`, t: Date.now() } });
-  toast(r.ok ? "Proyek tersimpan dan diverifikasi" : `Penyimpanan gagal: ${r.message}`);
+  // Browser: transaksi di bawah kunci lintas-tab (Web Locks bila tersedia) agar
+  // banding-lalu-tulis atomik terhadap tab lain; hasilnya dilaporkan apa adanya.
+  void saveProjectNowLocked().then((r) => {
+    appStore.set({ msg: { text: r.ok ? `Tersimpan — ${r.message}` : `GAGAL MENYIMPAN — ${r.message}`, t: Date.now() } });
+    toast(r.ok ? "Proyek tersimpan dan diverifikasi" : `Penyimpanan gagal: ${r.message}`);
+  });
 }
 
 export function doOpenFile() {

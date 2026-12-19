@@ -12,7 +12,7 @@ import { bbsWeight, cashFlow, criticalPath, earnedValue, projectHealth } from "@
 import { exportReadiness } from "@/domain/revisionGuard";
 import type { Project } from "@/domain/types";
 import { appStore, openDialog, toast } from "@/state/app";
-import { SCHEMA, defaultProjectFileName, exportProjectFile, loadBenchProject, projectStore, runBench, saveProjectNow, useComputed, useProject, verifyProjectPersisted } from "@/state/project";
+import { SCHEMA, defaultProjectFileName, exportProjectFile, loadBenchProject, projectDrafts, projectStore, recoverProjectDraft, runBench, saveProjectNowLocked, useComputed, useProject, verifyProjectPersisted } from "@/state/project";
 import { openPanel } from "@/state/layout";
 import { analyzePaste } from "./gridIO";
 import { PustakaImpor } from "./PustakaImpor";
@@ -102,6 +102,8 @@ export function DataCenterDoc(_:PanelProps){
   const readiness=exportReadiness(p,{integrityErrors:health.errors,versionedErrors:finalErrs});
   const snaps=(()=>{try{return Object.keys(localStorage).filter(k=>k.startsWith("tr.snapshot.")).sort().reverse();}catch{return[] as string[];}})();
   const snapSize=(k:string)=>{try{return localStorage.getItem(k)?.length??0;}catch{return 0;}};
+  // Draf darurat dari konflik tab yang belum diputuskan (lihat core/store).
+  const draf=projectDrafts();
   void tick;
   const snapshot=()=>{const r=writeSnapshotVerified(p);if(r.ok)setTick(x=>x+1);toast(r.message);};
   const restore=(k:string)=>{let raw:string|null=null;try{raw=localStorage.getItem(k);}catch{/* dilaporkan oleh restoreSnapshotJson */}const r=restoreSnapshotJson(raw);if(r.report)setRestoreReport(r.report);if(r.ok)setTick(x=>x+1);toast(r.message);};
@@ -133,9 +135,10 @@ export function DataCenterDoc(_:PanelProps){
     </div>
     <div className="data-grid">
       <section><h3><ShieldCheck/> Penyimpanan dan pemulihan</h3><p>Simpan memverifikasi penulisan. Snapshot adalah salinan mandiri; pemulihan selalu membuat proyek baru agar data aktif tidak tertimpa.</p>
-        <div className="acts"><button className="btn" onClick={()=>{const r=saveProjectNow();toast(r.message);}}>Simpan & verifikasi</button><button className="btn" onClick={snapshot}><Archive/> Buat snapshot</button><button className="btn" onClick={()=>toast(exportProjectFile()?`Berkas proyek diekspor: ${defaultProjectFileName(p)} (terunduh di folder Unduhan browser)`:"Ekspor gagal: berkas tidak dapat dibuat/diunduh browser")}><Download/> Ekspor proyek JSON</button>
+        <div className="acts"><button className="btn" onClick={()=>{void saveProjectNowLocked().then(r=>toast(r.message));}}>Simpan & verifikasi</button><button className="btn" onClick={snapshot}><Archive/> Buat snapshot</button><button className="btn" onClick={()=>toast(exportProjectFile()?`Berkas proyek diekspor: ${defaultProjectFileName(p)} (terunduh di folder Unduhan browser)`:"Ekspor gagal: berkas tidak dapat dibuat/diunduh browser")}><Download/> Ekspor proyek JSON</button>
         <label className="btn"><Upload/> Impor proyek<input hidden type="file" accept=".json" onChange={e=>{const input=document.getElementById("tr-import-file") as HTMLInputElement;if(e.target.files?.[0]&&input){const dt=new DataTransfer();dt.items.add(e.target.files[0]);input.files=dt.files;input.dispatchEvent(new Event("change",{bubbles:true}));}}}/></label></div>
         <table className="tbl"><tbody>{snaps.map(k=><tr key={k}><td>{new Date(Number(k.split(".").pop())).toLocaleString("id-ID")}</td><td className="num">{Math.round(snapSize(k)/1024)} KB</td><td><button className="btn sm" onClick={()=>restore(k)}><RotateCcw/> Pulihkan (N4)</button></td><td><button className="xbtn" onClick={()=>{localStorage.removeItem(k);setTick(x=>x+1);}}><Trash2/></button></td></tr>)}</tbody></table>
+        {draf.length>0&&<table className="tbl" data-drafts><tbody>{draf.map(d=><tr key={d.key}><td>Draf darurat · {new Date(d.at).toLocaleString("id-ID")}</td><td className="num">{Math.round(d.local.length/1024)} KB</td><td><button className="btn sm" onClick={()=>{const r=recoverProjectDraft(d.key);toast(r.message);setTick(x=>x+1);}}><RotateCcw/> Pulihkan draf</button></td></tr>)}</tbody></table>}
         <div className="acts" style={{marginTop:8}}>
           <label className="btn"><Upload/> Migrasi salinan JSON (N4)<input hidden type="file" accept=".json" onChange={e=>{if(e.target.files?.[0])void migrateFile(e.target.files[0]);}}/></label>
           {mig?.result.ok&&mig.result.project&&<button className="btn primary" onClick={applyMigration}><RotateCcw/> Pulihkan hasil migrasi {mig.fileName} sebagai proyek baru</button>}
