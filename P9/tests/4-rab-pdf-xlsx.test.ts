@@ -8,8 +8,9 @@
 //    kecocokan nilai cache formula K=SUM(J..) dan J=G*H*I.
 // 4. PDF: content stream diurai berposisi (x,y) - sel VOLUME pada baris yang sama
 //    dengan URAIAN PEKERJAAN.
-// Artefak XLSX/PDF dan manifest ditulis ke P9/out untuk diverifikasi ulang oleh
-// verify/verify_artifacts.py (pembaca independen P14).
+// Artefak XLSX/PDF dan manifest ditulis ke P9/out dan dibaca ulang di tes ini
+// dengan pembaca independen (support/xlsx.ts, support/pdfPos.ts). Pembaca
+// mandiri lain tersedia di app/next/tools/qa/report-fixture/inspect.mjs.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdirSync, writeFileSync } from "node:fs";

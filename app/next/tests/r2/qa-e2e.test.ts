@@ -9,7 +9,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -25,7 +25,9 @@ function findNextRoot(): string {
   return join(here, "..", "..");
 }
 const nextRoot = findNextRoot();
-const e2eJson = join(nextRoot, "..", "koordinasi", "qa", "e2e", "e2e-panel.json");
+// Sama dengan default e2e-panel.mjs: test-tmp/ (gitignored), bukan folder privat.
+const e2eDir = resolve(process.env.TR_QA_E2E_DIR ?? join(nextRoot, "test-tmp", "qa-e2e"));
+const e2eJson = join(e2eDir, "e2e-panel.json");
 
 test("QA-X E2E panel katalog -> RAB -> undo/redo -> simpan-buka -> PDF (Edge + fixture IPC)", () => {
   const r = spawnSync(process.execPath, [join(nextRoot, "tools/qa/e2e-panel.mjs")], {
