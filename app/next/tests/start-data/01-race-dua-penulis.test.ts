@@ -1,5 +1,8 @@
 // Uji race dua penulis: dua PROSES menjalankan src/core/store.ts asli di atas
-// localStorage tiruan berbasis berkas. Penulis kedua ditahan di dalam getItem
+// localStorage tiruan berbasis berkas. Kunci sengaja DINONAKTIFKAN eksplisit
+// (RACE_NO_LOCK) untuk mengukur risiko residual bila tidak ada primitif kunci;
+// jalur default berkunci diuji di 05-race-dua-penulis-berkunci.test.ts.
+// Penulis kedua ditahan di dalam getItem
 // (setelah membaca nilai) sehingga penulis pertama menulis di jendela itu.
 // Ini pengukuran dan invarian, BUKAN PASS produk: update yang hilang dilaporkan.
 import assert from "node:assert/strict";
@@ -83,14 +86,14 @@ test("race dua penulis: tulisan akhir utuh, update hilang terukur (bukan PASS pr
   try {
     // B lebih dulu: ia menahan getItem 4000 ms setelah membaca acuan.
     const childB = spawn(process.execPath, ["--no-warnings", worker], {
-      env: env({ RACE_WRITER: "B", RACE_ITEMS: "2", RACE_HOLD_GET_MS: "4000", RACE_READY_FILE: ready, RACE_RESULT_FILE: resultB }),
+      env: env({ RACE_WRITER: "B", RACE_ITEMS: "2", RACE_HOLD_GET_MS: "4000", RACE_NO_LOCK: "1", RACE_READY_FILE: ready, RACE_RESULT_FILE: resultB }),
       stdio: ["ignore", "ignore", "pipe"],
     });
     anak.push(childB);
     await waitForFile(ready, 15000);
     // A baru berjalan setelah B dipastikan berada di jendela tahanan.
     const childA = spawn(process.execPath, ["--no-warnings", worker], {
-      env: env({ RACE_WRITER: "A", RACE_ITEMS: "1", RACE_RESULT_FILE: resultA }),
+      env: env({ RACE_WRITER: "A", RACE_ITEMS: "1", RACE_NO_LOCK: "1", RACE_RESULT_FILE: resultA }),
       stdio: ["ignore", "ignore", "pipe"],
     });
     anak.push(childA);

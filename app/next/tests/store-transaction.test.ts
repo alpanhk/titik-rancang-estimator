@@ -414,3 +414,31 @@ test("P0-04·S12 tab bersih tanpa perubahan mengadopsi revisi tab lain tanpa kon
   b.flush();
   assert.equal(e.data.get(key), '{"items":5}');
 });
+
+test("P0-04·S13 pemangkasan draf darurat mempertahankan yang TERBARU menurut waktu, bukan urutan nama kunci", async () => {
+  const e = freshEnv();
+  const { createStore } = await storeModule();
+  const key = "tr.uji.pangkas";
+  const a = createStore({ items: 0 }, key, undefined, { writerId: "tab-a", lock: null });
+  a.set({ items: 1 });
+  a.flush();
+  // Sembilan draf lama; nama kunci sengaja berbanding TERBALIK dengan waktu penulisan,
+  // sehingga pemangkasan berdasarkan urutan nama akan membuang draf terbaru.
+  for (let i = 0; i < 9; i++) {
+    e.data.set(
+      `${key}.draft.z${8 - i}`,
+      JSON.stringify({ v: 1, base: '{"items":0}', local: `{"items":${100 + i}}`, at: 1000 + i, writerId: `lama-${i}` }),
+    );
+  }
+  const b = createStore({ items: 0 }, key, undefined, { writerId: "tab-b", lock: null });
+  a.set({ items: 2 });
+  a.flush();
+  b.set({ items: 3 });
+  b.flush();
+  const konflik = b.persistState().conflict;
+  assert.ok(konflik, "flush B harus berkonflik dan menulis draf darurat");
+  const tersisa = [...e.data.keys()].filter((k) => k.startsWith(`${key}.draft.`) && k !== konflik.draftKey);
+  assert.equal(tersisa.length, 7, "maksimal 7 draf jendela lain dipertahankan");
+  assert.ok(!tersisa.includes(`${key}.draft.z8`), "draf paling tua (nama z8) dibuang");
+  assert.ok(tersisa.includes(`${key}.draft.z0`), "draf terbaru (nama z0, waktu tertinggi) dipertahankan");
+});

@@ -3,7 +3,7 @@
 // Jendela race dikendalikan: getItem membaca nilai, menahan (Atomics.wait), lalu
 // mengembalikan nilai lama itu; penulis lain dapat menulis selama tahanan.
 import { createHash } from "node:crypto";
-import { readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -11,6 +11,10 @@ const dir = process.env.RACE_DIR;
 const writer = process.env.RACE_WRITER ?? "?";
 const holdMs = Number(process.env.RACE_HOLD_GET_MS ?? "0");
 const readyFile = process.env.RACE_READY_FILE ?? "";
+const readyAtHold = process.env.RACE_READY_AT_HOLD === "1";
+const noLock = process.env.RACE_NO_LOCK === "1";
+const lockMode = process.env.RACE_LOCK ?? "";
+const flushMode = process.env.RACE_FLUSH ?? "sync";
 const resultFile = process.env.RACE_RESULT_FILE ?? "";
 const storeTs = process.env.RACE_STORE_TS ?? "";
 const items = Number(process.env.RACE_ITEMS ?? "1");
@@ -53,6 +57,21 @@ let flushStarted = false;
 let guardReadHash;
 const writes = [];
 const api = {
+  get length() {
+    try {
+      return readdirSync(dir).filter((f) => !f.endsWith(".tmp")).length;
+    } catch {
+      return 0;
+    }
+  },
+  key(i) {
+    try {
+      const names = readdirSync(dir).filter((f) => !f.endsWith(".tmp"));
+      return names[i] === undefined ? null : decodeURIComponent(names[i]);
+    } catch {
+      return null;
+    }
+  },
   getItem(k) {
     const v = readKey(k);
     // Catat HANYA pembacaan guard pertama saat flush; baca-balik setelah tulis bukan guard.
@@ -60,6 +79,7 @@ const api = {
       guardReadHash = v === null ? null : hash(v);
       if (holdArmed && holdMs > 0) {
         holdDone = true;
+        if (readyFile && readyAtHold) writeFileSync(readyFile, writer, "utf8");
         sleep(holdMs); // nilai lama tetap dikembalikan: jendela race terbuka
       }
     }
@@ -81,18 +101,32 @@ const origSetInterval = globalThis.setInterval;
 globalThis.setInterval = (...a) => origSetInterval(...a).unref();
 
 const { createStore } = await import(pathToFileURL(storeTs).href);
-const store = createStore({ items: 0, writer: "base", pad: "" }, KEY);
+// Uji lintas PROSES: Web Locks Node hanya berlaku per proses, jadi sembunyikan agar
+// kunci cadangan bakery localStorage (yang memang lintas proses di direktori ini) diuji.
+if (lockMode === "local") Object.defineProperty(globalThis, "navigator", { configurable: true, value: {} });
+const store = createStore({ items: 0, writer: "base", pad: "" }, KEY, undefined, noLock ? { lock: null } : {});
 store.set({ items, writer, pad: "x".repeat(200) });
 const payload = JSON.stringify(store.get());
 
-if (readyFile) writeFileSync(readyFile, writer, "utf8");
+if (readyFile && !readyAtHold) writeFileSync(readyFile, writer, "utf8");
 holdArmed = holdMs > 0;
 flushStarted = true;
-store.flush();
+if (flushMode === "locked") await store.flushLocked();
+else store.flush();
 flushStarted = false;
 const status = store.persistState();
 const finalValue = readKey(KEY);
 const projectWrite = writes.filter((w) => w.key === KEY).at(-1);
+const draftKey = status.conflict?.draftKey ?? null;
+let draftLocal = null;
+if (draftKey) {
+  try {
+    const rec = JSON.parse(readKey(draftKey));
+    if (rec && typeof rec.local === "string") draftLocal = rec.local;
+  } catch {
+    /* draf tidak terbaca: dilaporkan null */
+  }
+}
 writeFileSync(
   resultFile,
   JSON.stringify({
@@ -101,6 +135,11 @@ writeFileSync(
     payloadHash: hash(payload),
     status: status.status,
     error: status.error,
+    conflictCause: status.conflict?.cause ?? null,
+    conflictBase: status.conflict?.base ?? null,
+    conflictRemoteHash: status.conflict?.remote == null ? null : hash(status.conflict.remote),
+    draftKey,
+    draftLocal,
     finalValueHash: finalValue === null ? null : hash(finalValue),
     guardReadHash: guardReadHash ?? null,
     writes,

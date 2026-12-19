@@ -4,7 +4,8 @@ Direktori ini berisi artefak QA terisolasi untuk empat area penyimpanan:
 
 | Berkas | Area | Sifat |
 |---|---|---|
-| `01-race-dua-penulis.test.ts` + `race-worker.mjs` | race dua penulis (dua proses, store asli) | pengukuran + invarian |
+| `01-race-dua-penulis.test.ts` + `race-worker.mjs` | race dua penulis TANPA kunci (`RACE_NO_LOCK=1`) | pengukuran + invarian risiko residual |
+| `05-race-dua-penulis-berkunci.test.ts` | race dua penulis DENGAN kunci cadangan bakery localStorage | invarian tanpa update hilang |
 | `02-transaksi-impor.test.ts` | transaksi impor (gagal tulis, tab lain, sukses, cadangan) | invarian transaksi |
 | `03-migrasi.test.ts` | migrasi volume & amplop skema | tanpa kehilangan data |
 | `04-hash-penyimpanan.test.ts` | hash penyimpanan (SHA-256, jurnal berantai) | paritas + deteksi rusak |
@@ -19,10 +20,18 @@ Ruang lingkup tulis: hanya direktori ini. Tidak ada sumber produk yang diubah.
 
 ```
 node tests/run-report-group.mjs tests/start-data/01-race-dua-penulis.test.ts
+node tests/run-report-group.mjs tests/start-data/05-race-dua-penulis-berkunci.test.ts
 node tests/run-report-group.mjs tests/start-data/02-transaksi-impor.test.ts
 node tests/run-report-group.mjs tests/start-data/03-migrasi.test.ts
 node tests/run-report-group.mjs tests/start-data/04-hash-penyimpanan.test.ts
 ```
+
+Knob `race-worker.mjs`: `RACE_NO_LOCK=1` menonaktifkan kunci eksplisit
+(karakterisasi risiko residual), `RACE_LOCK=local` menyembunyikan Web Locks
+proses-lokal Node agar kunci cadangan bakery localStorage yang lintas proses
+diuji, `RACE_FLUSH=locked` memakai `flushLocked()`, dan `RACE_READY_AT_HOLD=1`
+menulis berkas siap SETELAH penulis berada di jendela tahanan sambil memegang
+kunci.
 
 Runner membundel tes dengan esbuild dari `app/next/node_modules` (cache JS_CACHE)
 dan menjalankannya dengan `node --test`. `race-worker.mjs` dijalankan sebagai dua

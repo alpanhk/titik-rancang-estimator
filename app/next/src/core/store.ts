@@ -41,6 +41,12 @@ export interface PersistState {
 /** Kunci silang-tab opsional (mis. Web Locks) agar banding-lalu-tulis berjalan atomik antar tab. */
 export interface PersistLock {
   run<R>(fn: () => R | Promise<R>): Promise<R>;
+  /**
+   * Klaim kunci tanpa menunggu; dipakai jalur tulis sinkron (autosave/unload) agar
+   * tidak menimpa penulis lain. Bila kunci sedang dipegang, kembalikan ok:false
+   * dan penulisan ditunda, bukan dilakukan tanpa perlindungan.
+   */
+  tryRun?<R>(fn: () => R): { ok: true; value: R } | { ok: false };
 }
 
 export interface StoreOptions {
@@ -71,6 +77,20 @@ export interface PersistReview {
 export interface PersistActionResult {
   ok: boolean;
   message: string;
+}
+/**
+ * Potret keadaan persist internal + draf darurat milik store ini. Dipakai transaksi
+ * pemanggil (mis. impor proyek) yang wajib rollback penuh saat gagal: status persist,
+ * basis revisi, penanda tulisan tertunda, dan isi draf darurat dikembalikan seperti
+ * sebelum transaksi, tanpa menyentuh draf jendela lain.
+ */
+export interface PersistTransactionSnapshot {
+  persist: PersistState;
+  persistedRaw: string | null;
+  pendingWrite: boolean;
+  wroteByUs: boolean;
+  /** Semua draf darurat saat potret diambil (kunci → isi mentah). */
+  drafts: Record<string, string>;
 }
 export interface PersistCopyResult extends PersistActionResult {
   key?: string;
@@ -106,6 +126,10 @@ export interface Store<T> {
   drafts(): PersistDraft[];
   /** Pulihkan satu draf darurat ke state tab ini; menulis bila basisnya masih mutakhir. */
   recoverDraft(key: string): PersistActionResult;
+  /** Potret status persist + draf darurat untuk rollback transaksi pemanggil. */
+  snapshotTransaction(): PersistTransactionSnapshot;
+  /** Kembalikan status persist + draf darurat ke potret (rollback transaksi pemanggil). */
+  restoreTransaction(snap: PersistTransactionSnapshot): void;
 }
 
 const quotaMessage = (e: unknown) => {
@@ -200,15 +224,135 @@ interface WebLocksLike {
   request(name: string, callback: () => unknown): Promise<unknown>;
 }
 
-/** Kunci lintas-tab default: Web Locks (Chromium/WebView2/Firefox/Node) bila tersedia. */
-function defaultPersistLock(name: string): PersistLock | null {
-  const locks = (globalThis as { navigator?: { locks?: WebLocksLike } }).navigator?.locks;
-  if (!locks || typeof locks.request !== "function") return null;
+interface LockRegister {
+  choosing: boolean;
+  ticket: number;
+  at: number;
+  writerId: string;
+}
+
+/**
+ * Kunci cadangan bila Web Locks tidak tersedia (mis. lingkungan uji/Node):
+ * algoritma bakery Lamport di atas localStorage. Setiap penulis hanya menulis
+ * register miliknya sendiri lalu membaca register penulis lain; operasi
+ * localStorage per kunci bersifat atomik, sehingga paling banyak satu penulis
+ * lolos. Register kedaluwarsa setelah LEASE_MS agar tab yang mati tidak
+ * memblokir selamanya. Bagian kritis selalu pendek (satu transaksi localStorage).
+ */
+function localStorageLock(name: string, writerId: string): PersistLock {
+  const prefix = `${name}.reg.`;
+  const own = `${prefix}${writerId}`;
+  const LEASE_MS = 30_000;
+  const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+  const readRegisters = (): Array<[string, LockRegister]> => {
+    const out: Array<[string, LockRegister]> = [];
+    for (const key of storageKeysWithPrefix(prefix)) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        const v: unknown = JSON.parse(raw);
+        if (!isPlainRecord(v)) continue;
+        if (typeof v.ticket !== "number" || typeof v.at !== "number" || typeof v.writerId !== "string") continue;
+        out.push([key, { choosing: v.choosing === true, ticket: v.ticket, at: v.at, writerId: v.writerId }]);
+      } catch {
+        /* register rusak/terpotong diabaikan; pemiliknya akan menimpanya sendiri */
+      }
+    }
+    return out;
+  };
+
+  /** Satu percobaan masuk (doorway bakery + pemeriksaan semua pesaing). */
+  const claim = (): boolean => {
+    localStorage.setItem(own, JSON.stringify({ choosing: true, ticket: 0, at: Date.now(), writerId }));
+    let max = 0;
+    for (const [key, r] of readRegisters()) {
+      if (key === own) continue;
+      // Selisih absolut: register bertanggal masa depan (jam mundur) juga dianggap kedaluwarsa.
+      if (Math.abs(Date.now() - r.at) > LEASE_MS) {
+        try {
+          localStorage.removeItem(key);
+        } catch {
+          /* abaikan */
+        }
+        continue;
+      }
+      if (r.ticket > max) max = r.ticket;
+    }
+    const ticket = max + 1;
+    localStorage.setItem(own, JSON.stringify({ choosing: false, ticket, at: Date.now(), writerId }));
+    for (const [key, r] of readRegisters()) {
+      if (key === own) continue;
+      if (Math.abs(Date.now() - r.at) > LEASE_MS) continue;
+      // Pesaing yang masih memilih nomor harus ditunggu; bila tidak, urutkan (tiket, id).
+      if (r.choosing) return false;
+      if (r.ticket < ticket || (r.ticket === ticket && r.writerId < writerId)) return false;
+    }
+    return true;
+  };
+
+  const release = () => {
+    try {
+      localStorage.removeItem(own);
+    } catch {
+      /* abaikan: register kedaluwarsa membersihkan diri */
+    }
+  };
+
   return {
-    run<R>(fn: () => R | Promise<R>): Promise<R> {
-      return locks.request(name, fn as () => unknown).then((v) => v as R);
+    tryRun<R>(fn: () => R) {
+      try {
+        if (!claim()) return { ok: false as const };
+      } catch {
+        return { ok: false as const };
+      }
+      try {
+        return { ok: true as const, value: fn() };
+      } finally {
+        release();
+      }
+    },
+    async run<R>(fn: () => R | Promise<R>): Promise<R> {
+      let wait = 5;
+      for (;;) {
+        let held = false;
+        try {
+          held = claim();
+        } catch {
+          held = false;
+        }
+        if (held) {
+          try {
+            return await fn();
+          } finally {
+            release();
+          }
+        }
+        release();
+        await delay(wait);
+        wait = Math.min(80, wait * 2);
+      }
     },
   };
+}
+
+/** Kunci lintas-tab default: Web Locks bila tersedia, selain itu bakery localStorage. */
+function defaultPersistLock(name: string, writerId: string): PersistLock | null {
+  const locks = (globalThis as { navigator?: { locks?: WebLocksLike } }).navigator?.locks;
+  if (locks && typeof locks.request === "function") {
+    return {
+      run<R>(fn: () => R | Promise<R>): Promise<R> {
+        return locks.request(name, fn as () => unknown).then((v) => v as R);
+      },
+    };
+  }
+  if (!isBrowser) return null;
+  try {
+    localStorage.getItem(name); // pastikan penyimpanan memang dapat dipakai
+    return localStorageLock(name, writerId);
+  } catch {
+    return null;
+  }
 }
 
 /** Ratakan JSON menjadi peta jalur → nilai daun; array dan primitif dianggap daun utuh. */
@@ -273,7 +417,8 @@ export function createStore<T extends object>(init: T, persistKey?: string, pick
     notify();
   };
   let timer: ReturnType<typeof setTimeout> | null = null;
-  const lock = opts.lock !== undefined ? opts.lock : persistKey ? defaultPersistLock(`${persistKey}.lock`) : null;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  const lock = opts.lock !== undefined ? opts.lock : persistKey ? defaultPersistLock(`${persistKey}.lock`, writerId) : null;
 
   const serialize = (): { ok: true; payload: string } | { ok: false; error: string } => {
     try {
@@ -288,12 +433,13 @@ export function createStore<T extends object>(init: T, persistKey?: string, pick
     if (!persistKey) return null;
     const key = `${persistKey}.draft.${writerId}`;
     try {
-      // Batasi jumlah draf lama dari jendela lain; yang terbaru dipertahankan.
-      const lama = storageKeysWithPrefix(`${persistKey}.draft.`).filter((k) => k !== key).sort();
-      while (lama.length > 7) {
-        const oldest = lama.shift() as string;
-        localStorage.removeItem(oldest);
-      }
+      // Batasi jumlah draf lama dari jendela lain; yang TERBARU (berdasarkan waktu
+      // penulisan draf, bukan urutan nama kunci) dipertahankan.
+      const lain = storageKeysWithPrefix(`${persistKey}.draft.`)
+        .filter((k) => k !== key)
+        .map((k) => ({ k, at: parseDraft(safeGet(k))?.at ?? 0 }))
+        .sort((x, y) => x.at - y.at);
+      while (lain.length > 7) localStorage.removeItem((lain.shift() as { k: string }).k);
       const record: DraftRecord = { v: 1, base, local: payload, at: Date.now(), writerId };
       const text = JSON.stringify(record);
       localStorage.setItem(key, text);
@@ -412,7 +558,30 @@ export function createStore<T extends object>(init: T, persistKey?: string, pick
   };
 
   const flush = () => {
+    // Jalur sinkron tanpa kunci asinkron: bila kunci menyediakan klaim sinkron,
+    // jangan menulis saat penulis lain memegangnya (cegah compare-and-write balapan).
+    if (lock?.tryRun) {
+      const attempt = lock.tryRun(() => runTransaction("precheck"));
+      if (!attempt.ok) {
+        // Ada perubahan tertunda yang belum boleh ditulis: coba lagi setelah kunci lepas.
+        if (pendingWrite) {
+          if (!persist.conflict) setPersist({ status: "pending", error: null, at: persist.at, conflict: null });
+          scheduleRetry();
+        }
+      }
+      return;
+    }
     runTransaction("precheck");
+  };
+
+  /** Coba lagi penulisan yang tertunda karena kunci dipegang penulis lain. */
+  const scheduleRetry = () => {
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      if (lock) void flushLocked();
+      else flush();
+    }, 150);
   };
 
   const flushLocked = async (): Promise<void> => {
@@ -528,7 +697,10 @@ export function createStore<T extends object>(init: T, persistKey?: string, pick
     const local = (ser.ok ? ser.payload : null) ?? persist.conflict?.local ?? null;
     if (local === null) return { ok: false, message: "Data lokal tidak dapat diserialisasi" };
     try {
-      const key = `${persistKey}.copy.${writerId}.${Date.now().toString(36)}`;
+      // Nama unik: dua salinan pada milidetik yang sama tidak boleh saling menimpa.
+      const stem = `${persistKey}.copy.${writerId}.${Date.now().toString(36)}`;
+      let key = stem;
+      for (let n = 1; localStorage.getItem(key) !== null; n++) key = `${stem}.${n}`;
       localStorage.setItem(key, local);
       if (localStorage.getItem(key) !== local) throw new Error("verifikasi baca-balik gagal");
       return { ok: true, key, message: `Salinan mandiri tersimpan di ${key}` };
@@ -653,6 +825,63 @@ export function createStore<T extends object>(init: T, persistKey?: string, pick
     };
   };
 
+  /**
+   * Potret keadaan persist internal + draf darurat. Rollback transaksi pemanggil
+   * (mis. impor proyek yang gagal) memakai ini agar status simpan dan draf tidak
+   * berubah hanya karena percobaan yang dibatalkan.
+   */
+  const snapshotTransaction = (): PersistTransactionSnapshot => {
+    const draftsSnap: Record<string, string> = {};
+    if (persistKey && isBrowser) {
+      for (const key of storageKeysWithPrefix(`${persistKey}.draft.`)) {
+        const raw = safeGet(key);
+        if (raw !== null) draftsSnap[key] = raw;
+      }
+    }
+    return { persist, persistedRaw, pendingWrite, wroteByUs, drafts: draftsSnap };
+  };
+
+  /**
+   * Pulihkan status persist dan draf darurat ke potret. Draf jendela lain tidak
+   * dihapus; draf jendela ini yang baru dibuat transaksi dibuang bila memang belum
+   * ada saat potret. Timer autosave diselaraskan ulang dengan penanda tulisan tertunda.
+   */
+  const restoreTransaction = (snap: PersistTransactionSnapshot): void => {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    persist = snap.persist;
+    persistedRaw = snap.persistedRaw;
+    pendingWrite = snap.pendingWrite;
+    wroteByUs = snap.wroteByUs;
+    if (persistKey && isBrowser) {
+      // Kembalikan draf yang ada saat potret (termasuk yang sempat dipangkas), lalu
+      // buang slot draf jendela ini bila belum ada. Draf baru jendela lain dibiarkan.
+      for (const [key, raw] of Object.entries(snap.drafts)) {
+        try {
+          if (localStorage.getItem(key) !== raw) localStorage.setItem(key, raw);
+        } catch {
+          /* draf lama yang tak dapat dipulihkan dilaporkan lewat status, bukan dilempar */
+        }
+      }
+      const own = `${persistKey}.draft.${writerId}`;
+      if (!(own in snap.drafts)) {
+        try {
+          localStorage.removeItem(own);
+        } catch {
+          /* abaikan: draf yang tak terhapus tidak menghalangi */
+        }
+      }
+      if (pendingWrite) schedule();
+    }
+    notify();
+  };
+
   // Konflik yang belum diputuskan tetap muncul setelah reload: draf darurat terbaru
   // dengan basis berbeda dari revisi tersimpan dipulihkan sebagai konflik.
   if (persistKey && isBrowser && !frozen && !persist.conflict) {
@@ -691,6 +920,8 @@ export function createStore<T extends object>(init: T, persistKey?: string, pick
     overwriteWithLocal,
     drafts,
     recoverDraft,
+    snapshotTransaction,
+    restoreTransaction,
   };
 }
 
