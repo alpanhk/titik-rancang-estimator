@@ -2,6 +2,8 @@
 // Integrasi A12 (O18): konteks layar dan aksi preset workspace.
 // Tidak menulis kunci O18 sendiri - semua data lewat state/presetO18.ts.
 import { windowO15 } from "@/adapters/windowO15";
+import { secondScreenOf } from "@/docking/presets";
+import type { Layout } from "@/docking/model";
 import { PANEL_MAP } from "@/registry/meta";
 import { getProject, hasSchedule } from "@/state/project";
 import { getWindowO12, windowO12Store } from "@/state/windowO12";
@@ -52,10 +54,16 @@ export async function pakaiPresetO18(id: string): Promise<{ ok: boolean; message
   const ctx = presetCtxO18();
   const r = applyPresetO18(id, ctx);
   if (!r.ok) return { ok: false, message: r.reason ?? "Preset tidak dapat diterapkan" };
+  // Layar tujuan panel kedua: tag layar float tersimpan (bila ada) lebih tepat
+  // daripada menebak; selain itu layar selain layar aktif.
+  const layarKedua = secondScreenOf({ screens: (ctx.screens ?? []).map((s) => s.id), currentScreen: ctx.currentScreen });
+  const layarPanel = (layout: Layout, panel: string): string | undefined =>
+    layout.floats.find((f) => f.screen && f.group.tabs.includes(panel))?.screen;
   let dibuka = 0;
   if (r.secondScreen.length && windowO15.available()) {
     for (const panel of r.secondScreen) {
-      const out = await getWindowO12().openPanel(panel);
+      const monitorId = layarPanel(r.layout, panel) ?? layarKedua;
+      const out = await getWindowO12().openPanel(panel, monitorId ? { monitorId } : undefined);
       if (out.ok) dibuka += 1;
     }
   }
