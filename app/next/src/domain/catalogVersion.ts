@@ -553,7 +553,8 @@ const latestTrace = (p: Project | null | undefined, resourceId: string): PriceTr
   let best: PriceTrace | null = null;
   for (const t of p?.priceTraces ?? []) {
     if (t?.resourceId !== resourceId) continue;
-    if (!best || String(t.decidedAt ?? "").localeCompare(String(best.decidedAt ?? "")) > 0) best = t;
+    // Waktu sama: entri terakhir pada daftar menang (jejak ditulis berurutan).
+    if (!best || String(t.decidedAt ?? "").localeCompare(String(best.decidedAt ?? "")) >= 0) best = t;
   }
   return best;
 };

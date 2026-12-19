@@ -149,7 +149,11 @@ export function tracesByResource(p: Project): TraceResourceEvidence[] {
   }
   const out: TraceResourceEvidence[] = [];
   for (const [resourceId, traces] of groups) {
-    const sorted = [...traces].sort((a, b) => String(b.decidedAt ?? "").localeCompare(String(a.decidedAt ?? "")));
+    // Waktu sama: jejak ditulis berurutan ke akhir daftar, jadi yang terakhir = terbaru.
+    const sorted = traces
+      .map((t, i) => ({ t, i }))
+      .sort((a, b) => String(b.t.decidedAt ?? "").localeCompare(String(a.t.decidedAt ?? "")) || b.i - a.i)
+      .map((x) => x.t);
     out.push({ resourceId, traces: sorted, latest: sorted[0] });
   }
   return out.sort((a, b) => String(b.latest.decidedAt ?? "").localeCompare(String(a.latest.decidedAt ?? "")) || a.resourceId.localeCompare(b.resourceId));
