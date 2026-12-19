@@ -477,7 +477,12 @@ function enter(ctx: Resolver, key: string, path: Set<string>): boolean {
   if (path.has(key)) {
     if (!ctx.cycles.has(key)) {
       ctx.cycles.add(key);
-      pushIssue(ctx, VOLUME_ISSUE_CODES.REF_CYCLE, "warn", `Referensi siklus terdeteksi pada "${refLabel(ctx.p, key)}"`, whereOfKey(ctx.index, key));
+      // Jalur dependensi lengkap agar pengguna tahu mengapa nilai dibatalkan.
+      const chain = [...path];
+      const at = chain.indexOf(key);
+      const nodes = at >= 0 ? chain.slice(at) : [];
+      const labels = [...nodes, key].map((k) => `"${refLabel(ctx.p, k)}"`).join(" → ");
+      pushIssue(ctx, VOLUME_ISSUE_CODES.REF_CYCLE, "warn", `Referensi siklus: ${labels}`, whereOfKey(ctx.index, key));
     }
     return false;
   }
@@ -663,6 +668,7 @@ function resolveCell(ctx: Resolver, sheetId: string, cellId: string, path: Set<s
     } else if (ent.column.type === "reference" && cell?.refIds?.length) {
       let sum = 0;
       let any = false;
+      let unresolved = false;
       for (const rid of cell.refIds) {
         const hit = targetsOfRawId(ctx.index, sheetId, rid);
         if (!hit.exists) {
@@ -678,9 +684,12 @@ function resolveCell(ctx: Resolver, sheetId: string, cellId: string, path: Set<s
         if (Number.isFinite(tv)) {
           sum += tv;
           any = true;
-        }
+        } else unresolved = true;
       }
-      if (any) v = sum;
+      // Target ada tetapi nilainya tidak dapat diselesaikan (siklus/putus) TIDAK boleh
+      // diganti nilai cache: sel dependen harus ikut tidak sah.
+      if (unresolved) v = Number.NaN;
+      else if (any) v = sum;
       else if (typeof cell.value === "number" && Number.isFinite(cell.value)) v = cell.value;
     } else if (typeof cell?.value === "number" && Number.isFinite(cell.value)) {
       v = cell.value;
@@ -709,7 +718,10 @@ export function resolveRefValue(
       ? refKey(from.sheetId, "row", from.rowId)
       : refKey(from.sheetId, "item", from.itemId);
   const ctx = newResolver(p, g, index);
-  const value = resolveNode(ctx, sourceKey, new Set());
+  const resolved = resolveNode(ctx, sourceKey, new Set());
+  // Satu siklus di klosur dependensi membatalkan nilai akhir: angka yang dirakit
+  // dari cabang siklik (sebagian atau lewat cache) tidak boleh tampak sah.
+  const value = ctx.cycles.size ? Number.NaN : resolved;
   return { value, chain: dependencyChain(g, sourceKey), issues: ctx.issues };
 }
 
@@ -783,7 +795,10 @@ export function refIssues(p: Project, g?: RefGraph): VolumeIssue[] {
       }
       if (hit.itemMismatch) push(VOLUME_ISSUE_CODES.REF_TARGET, "warn", `Baris target "${norm.id}" bukan milik pekerjaan "${norm.itemId ?? ""}"`, where);
       const target = hit.keys[0];
-      if (target && target === u.sourceKey) push(VOLUME_ISSUE_CODES.REF_CYCLE, "warn", `Referensi menunjuk dirinya sendiri: "${refLabel(p, u.sourceKey)}"`, where);
+      if (target && target === u.sourceKey) {
+        const label = `"${refLabel(p, u.sourceKey)}"`;
+        push(VOLUME_ISSUE_CODES.REF_CYCLE, "warn", `Referensi menunjuk dirinya sendiri: ${label} → ${label}`, where);
+      }
       const tu = target ? unitOfTargetKey(index, target) : undefined;
       if (tu && u.sourceUnit && tu.trim() && u.sourceUnit.trim() && tu !== u.sourceUnit)
         push(VOLUME_ISSUE_CODES.REF_UNIT, "warn", `Satuan target "${tu}" berbeda dari sumber "${u.sourceUnit}"`, where);
@@ -796,7 +811,10 @@ export function refIssues(p: Project, g?: RefGraph): VolumeIssue[] {
         }
         if (hit.ambiguous) push(VOLUME_ISSUE_CODES.REF, "warn", `ID referensi "${rid}" ambigu (${hit.keys.length} target)`, where);
         for (const k of hit.keys) {
-          if (k === u.sourceKey) push(VOLUME_ISSUE_CODES.REF_CYCLE, "warn", `Sel merujuk dirinya sendiri: "${rid}"`, where);
+          if (k === u.sourceKey) {
+            const label = `"${refLabel(p, k)}"`;
+            push(VOLUME_ISSUE_CODES.REF_CYCLE, "warn", `Sel merujuk dirinya sendiri: ${label} → ${label}`, where);
+          }
           const tu = unitOfTargetKey(index, k);
           if (tu && u.sourceUnit && tu.trim() && u.sourceUnit.trim() && tu !== u.sourceUnit)
             push(VOLUME_ISSUE_CODES.REF_UNIT, "warn", `Satuan target "${tu}" berbeda dari sumber "${u.sourceUnit}"`, where);
@@ -851,9 +869,14 @@ export function refIssues(p: Project, g?: RefGraph): VolumeIssue[] {
       top.i++;
       const c = color.get(next) ?? 0;
       if (c === 1) {
-        if (!cycleDone.has(top.n)) {
-          cycleDone.add(top.n);
-          push(VOLUME_ISSUE_CODES.REF_CYCLE, "warn", `Siklus referensi: "${refLabel(p, top.n)}" → "${refLabel(p, next)}"`, whereOfKey(index, top.n));
+        const sig = `${top.n}${REF_KEY_SEP}${next}`;
+        if (!cycleDone.has(sig)) {
+          cycleDone.add(sig);
+          // Jalur siklus lengkap: dari kemunculan pertama target sampai kembali ke target.
+          const at = stack.findIndex((s) => s.n === next);
+          const nodes = (at >= 0 ? stack.slice(at) : [{ n: top.n }]).map((s) => s.n);
+          const labels = [...nodes, next].map((k) => `"${refLabel(p, k)}"`).join(" → ");
+          push(VOLUME_ISSUE_CODES.REF_CYCLE, "warn", `Siklus referensi: ${labels}`, whereOfKey(index, top.n));
         }
       } else if (c === 0) {
         color.set(next, 1);
