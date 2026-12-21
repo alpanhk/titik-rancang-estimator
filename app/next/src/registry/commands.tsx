@@ -330,7 +330,7 @@ async function csvExport() {
     const volBlockX = volumeFinalBlock(p);
     if (volBlockX) return toast(volBlockX);
     const effId = reportIdOf(lapType);
-    const ctx = ctxOf60(p, c);
+    const ctx = { ...ctxOf60(p, c), scheduleScope: getUi<string>("lap.scheduleScope", "aktif") };
     const docs = (lapType === "need" ? ["15", "16", "17"] : [effId]).map((id) => REPORT_BUILDERS[id]?.(ctx)).filter((d) => !!d);
     if (!docs.length) return toast("Builder laporan belum tersedia untuk jenis ini.");
     const held = docs.flatMap((d) => d!.blockers);
@@ -390,6 +390,7 @@ async function printReport() {
     if (volBlock) return toast(volBlock);
   }
   const el = document.querySelector<HTMLElement>(".paper");
+  if (el?.dataset.reportPrint === "blocked") return toast("Keluaran final ditahan. Periksa alasan pada pratinjau laporan.");
   if (!el) {
     openPanel("doc.laporan");
     toast("Pratinjau laporan dibuka — tekan Cetak sekali lagi untuk mencetak");
@@ -408,8 +409,11 @@ async function saveReportPdf() {
     const out = await versionedForExport(bp);
     const block = exportBlockMessage(out, "PDF");
     if (block) return toast(block);
+    const volBlock = volumeFinalBlock(bp);
+    if (volBlock) return toast(volBlock);
   }
   const el = document.querySelector<HTMLElement>(".paper");
+  if (el?.dataset.reportPrint === "blocked") return toast("Keluaran final ditahan. Periksa alasan pada pratinjau laporan.");
   if (!el) {
     openPanel("doc.laporan");
     toast("Pratinjau laporan dibuka — tekan Simpan PDF sekali lagi");

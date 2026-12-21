@@ -1,19 +1,9 @@
 // A12 (P12) — jembatan integrasi volume untuk `compute`.
 //
-// Kenapa modul ini ada: `compute.ts` butuh aturan keluaran tabel aktif P1 yang
-// dinilai mesin A3, tetapi `domain/volumeP2.ts` (yang memiliki `evaluateTable`)
-// mengimpor `@/state/project`; `state/project.ts` mengimpor `compute.ts`, sehingga
-// `compute` tidak boleh mengimpor volumeP2 tanpa siklus inisialisasi modul
-// (compute → volumeP2 → project → compute). Modul ini murni tanpa React/store,
-// hanya bergantung pada volumeP1 (model), volumeP3 (mesin rumus) dan volumeP4
-// (graf referensi) yang semuanya tidak mengimpor state.
-//
-// Semantik evaluasi di bawah adalah cermin `volumeP2.evaluateTable` /
-// `tableFormulaContext` (kontrak P/agen/P2/api.md §3.3). Bila perilaku P2 berubah,
-// modul ini ikut diselaraskan oleh A12.
+// Evaluator tabel murni untuk worksheet, RAB, dan laporan. Tidak impor store.
 import type { Project, VolRow, VolumeCell, VolumeColumn, VolumeTable, WorkItem } from "./types";
 import { activeVolumeTable, tableOutputColumn, VOLUME_ISSUE_CODES, type VolumeIssue } from "./volumeP1";
-import { evaluateTableCell, type FormulaContext } from "./volumeP3";
+import { evaluateFormulaSet, evaluateTableCell, type FormulaContext, type FormulaSetEntry } from "./volumeP3";
 import { buildRefGraph, resolveRefValue, type RefGraph } from "./volumeP4";
 
 function columnLetter(i: number): string {
@@ -32,6 +22,13 @@ export function cellAddressA12(colIndex: number, rowNumber: number): string {
   return `${columnLetter(colIndex)}${Math.max(1, Math.floor(rowNumber))}`;
 }
 
+export function formulaColumnOrder(t: VolumeTable): (string | null)[] {
+  if (!t.formulaColumnOrder) return t.columns.map((col) => col.id);
+  const ids = new Set(t.columns.map((col) => col.id));
+  const slots = t.formulaColumnOrder.map((id) => id !== null && ids.delete(id) ? id : null);
+  return [...slots, ...ids];
+}
+
 const paramKey = (name: string): string => name.trim().replace(/[^A-Za-z0-9_]+/g, "_").replace(/^_+|_+$/g, "");
 
 /**
@@ -41,9 +38,11 @@ const paramKey = (name: string): string => name.trim().replace(/[^A-Za-z0-9_]+/g
 export function tableFormulaContextA12(t: VolumeTable, rowIndex: number): FormulaContext {
   const cells = new Map<string, number | string>();
   const params: Record<string, number> = {};
+  const slots = new Map(formulaColumnOrder(t).map((id, ci) => [id, ci]));
   for (let ri = 0; ri < t.rows.length; ri++) {
     const row = t.rows[ri];
-    t.columns.forEach((col, ci) => {
+    t.columns.forEach((col) => {
+      const ci = slots.get(col.id)!;
       const cell = row.cells[col.id];
       const v = cell?.value;
       if (typeof v === "number" && Number.isFinite(v)) cells.set(cellAddressA12(ci, ri + 1), v);
@@ -66,32 +65,47 @@ export interface EvaluatedTableA12 {
 
 /**
  * Evaluasi seluruh sel tabel memakai mesin A3 (cermin `volumeP2.evaluateTable`).
- * Nilai cache tersimpan tidak ditimpa; baris dievaluasi berurutan sehingga
- * kolom sesudahnya dapat merujuk hasil kolom sebelumnya dalam baris yang sama.
+ * Resolusi dependensi mengikuti alamat logis, bukan urutan tampilan.
+ * Nilai cache tersimpan tidak ditimpa.
  */
 export function evaluateTableA12(t: VolumeTable): EvaluatedTableA12 {
   const rows: EvaluatedTableA12["rows"] = [];
   const issues: VolumeIssue[] = [];
   const outCol = tableOutputColumn(t);
+  const slots = new Map(formulaColumnOrder(t).map((id, ci) => [id, ci]));
+  const address = (col: VolumeColumn, ri: number) => cellAddressA12(slots.get(col.id)!, ri + 1);
+  const entries: FormulaSetEntry[] = [];
+  const baseCells = new Map<string, number | string>();
+  const isCalculated = (col: VolumeColumn) => ["formula", "number", "percent", "unit"].includes(col.type);
+  t.rows.forEach((row, ri) => {
+    const aliases = new Map<string, string>();
+    for (const col of t.columns) {
+      const cell = row.cells[col.id];
+      if (!cell) continue;
+      const key = address(col, ri);
+      if (isCalculated(col) && cell.raw?.trim()) entries.push({ key, expr: cell.raw, aliases });
+      else {
+        const value = evaluateTableCell(cell, col).value;
+        if (typeof value === "number" || typeof value === "string") baseCells.set(key, value);
+      }
+      if ((isCalculated(col) && cell.raw?.trim()) || typeof cell.value === "number") {
+        const label = paramKey(col.name);
+        if (label) aliases.set(label.toUpperCase(), key);
+        aliases.set(col.id.toUpperCase(), key);
+      }
+    }
+  });
+  const evaluated = evaluateFormulaSet(entries, { cells: baseCells, decimalComma: true });
   let total = 0;
   let filled = 0;
   t.rows.forEach((row, ri) => {
-    const base = tableFormulaContextA12(t, ri);
-    const cellsMap = new Map<string, number | string>(base.cells ?? []);
-    const paramsMap: Record<string, number> = { ...(base.params ?? {}) };
-    const ctx: FormulaContext = { ...base, cells: cellsMap, params: paramsMap };
     const cells: Record<string, VolumeCell> = {};
     const rowIssues: VolumeIssue[] = [];
-    t.columns.forEach((col: VolumeColumn, ci: number) => {
+    t.columns.forEach((col) => {
       const cell = row.cells[col.id];
       if (!cell) return;
-      const ev = evaluateTableCell(cell, col, ctx);
+      const ev = evaluateTableCell(cell, col, {}, evaluated.results.get(address(col, ri)));
       cells[col.id] = ev;
-      if (typeof ev.value === "number" && Number.isFinite(ev.value)) {
-        const key = paramKey(col.name);
-        if (key) paramsMap[key] = ev.value;
-        cellsMap.set(cellAddressA12(ci, ri + 1), ev.value);
-      }
       if (ev.status === "error") rowIssues.push({ code: VOLUME_ISSUE_CODES.CELL, sev: "error", msg: `${col.name}: ${ev.msg ?? "nilai tidak sah"}`, rowId: row.id });
       else if (ev.status === "warn") rowIssues.push({ code: VOLUME_ISSUE_CODES.CELL, sev: "warn", msg: `${col.name}: ${ev.msg ?? "periksa nilai"}`, rowId: row.id });
     });

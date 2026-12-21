@@ -250,6 +250,7 @@ test("A15-W3 shell Tauri: next_pdf_save terdaftar, memvalidasi .pdf dan tidak me
   const rs = readFileSync(join(nextRoot, "..", "studio", "src-tauri", "src", "main.rs"), "utf8");
   assert.ok(rs.includes("async fn next_pdf_save"));
   assert.ok(rs.includes('validate_project_path(&path.to_string_lossy(),&["pdf"])'));
-  assert.ok(rs.includes("next_project_pick,next_pdf_save,next_compute"), "perintah terdaftar di invoke_handler");
+  const handler = rs.match(/\.invoke_handler\(tauri::generate_handler!\[([^\]]+)\]\)/)?.[1];
+  assert.ok(handler?.split(",").map((entry) => entry.trim()).includes("next_pdf_save"), "perintah terdaftar di invoke_handler, terlepas dari urutan");
   assert.ok(rs.includes("if valid.exists()"), "berkas lama tidak boleh ditimpa");
 });

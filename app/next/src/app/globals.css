@@ -46,6 +46,7 @@ body.is-resizing-y, body.is-resizing-y * { cursor: row-resize !important; user-s
 
 .ribbon { background: #f7f8fa; border-bottom: 1px solid var(--line); flex: none; position: relative; z-index: 30; }
 .rb-tabs { display: flex; align-items: stretch; height: 25px; border-bottom: 1px solid var(--line2); }
+.rb-tablist { display: flex; align-items: stretch; }
 .rb-file { background: var(--acc); color: #fff; padding: 0 15px; font-weight: 600; } .rb-file:hover { background: #0f4f9c; }
 .rb-tab { padding: 0 11px; color: #3b4654; white-space: nowrap; } .rb-tab:hover { background: #e9edf2; }
 .rb-tab.on { color: var(--acc); font-weight: 600; box-shadow: inset 0 -2px 0 var(--acc); background: #fff; }
@@ -311,6 +312,22 @@ body.is-resizing-y, body.is-resizing-y * { cursor: row-resize !important; user-s
 @page { size: A4 portrait; margin: 12mm 10mm; }
 @page a3 { size: A3 landscape; margin: 12mm; }
 @media print {
+  /* Cetak native (Ctrl+P/menu browser), tanpa mengganggu root cetak tombol aplikasi. */
+  html:has(.paper[data-report-print]),
+  body:not(:has(> #tr-print-root)):has(.paper[data-report-print]) {
+    width: auto !important; height: auto !important; min-height: 0 !important;
+    overflow: visible !important; background: white !important;
+  }
+  body:not(:has(> #tr-print-root)):has(.paper[data-report-print])
+    *:not(.paper[data-report-print]):not(.paper[data-report-print] *):not(:has(.paper[data-report-print])) {
+    display: none !important;
+  }
+  body:not(:has(> #tr-print-root)) :has(.paper[data-report-print]):not(.paper[data-report-print] *) {
+    display: block !important; position: static !important; transform: none !important;
+    width: auto !important; height: auto !important; min-height: 0 !important;
+    max-height: none !important; overflow: visible !important; border: 0 !important;
+  }
+  body:not(:has(> #tr-print-root)) .paper[data-report-print="blocked"] { display: none !important; }
   .paper { box-shadow: none !important; margin: 0 !important; width: auto !important; padding: 0 !important; }
   .paper thead { display: table-header-group; }
   .paper tfoot { display: table-footer-group; }

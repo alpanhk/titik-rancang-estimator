@@ -4,8 +4,13 @@
 //   node tests/run-report-group.mjs tests/multiO/7-kendali.test.ts
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { sCurve } from "@/domain/compute";
+import { activities, compute, sCurve } from "@/domain/compute";
 import { activityKeyO, detailO, kendaliO, sCurveO, type O7Issue, type O7Node } from "@/domain/multiO7";
+import { ctxOf60 } from "@/domain/reports";
+import { G4 } from "@/domain/reports/g4";
+import { emitReportXlsx } from "@/domain/reports/xlsxEmit";
+import { openXlsx, parseCells } from "../../../../P9/support/xlsx";
+import { switchSheet } from "@/domain/multiO";
 import { rekapO } from "@/domain/rekapO";
 import type { Project, ProjectInfo, WorkItem } from "@/domain/types";
 
@@ -345,4 +350,103 @@ test("O7.19 penerimaan audit: PV = Σ RAP × fraksi (rupiah), EV = Σ RAP × fra
   assert.equal(k.sheets.find((s) => s.id === "R2")!.pv, 0);
   // detailO memakai rumus EV yang sama per kegiatan.
   approx(detailO(p, "R1", 1).rows[0].ev, 3200);
+});
+
+// Bukti audit perilaku sekarang, bukan kontrak penerimaan perbaikan.
+test("AUDIT Kurva S: Jadwal dan Dokumen 29 mengikuti sheet aktif; Kendali mencakup dua gedung", () => {
+  const a = mkSheet("PA", [{ id: "gA", start: 0, dur: 2, items: [{ qty: 1, price: 100000 }] }]);
+  const b = mkSheet("PB", [{ id: "gB", start: 0, dur: 4, items: [{ qty: 1, price: 300000 }] }]);
+  const p = multi(a, "RA", [node("GA", "gedung", null, "Gedung A"), node("GB", "gedung", null, "Gedung B"), node("RA", "rab", "GA", "RAB A"), node("RB", "rab", "GB", "RAB B")], { RB: b });
+  const switched = switchSheet(p, "RB");
+  const pv = (project: Project) => G4["29"](ctxOf60(project)).sections[0].rows.at(-1)?.[3];
+  assert.deepEqual(activities(p).filter(a => !a.summary).map(a => a.id), ["gA"]);
+  approx(sCurve(p)[2], 100);
+  approx(sCurve(switched)[2], 50);
+  assert.equal(pv(p), 100000);
+  assert.equal(pv(switched), 300000);
+  for (const project of [p, switched]) {
+    const all = kendaliO(project);
+    approx(all.points[2].planPct, 62.5);
+    approx(all.points.at(-1)?.planCost, 400000);
+  }
+});
+
+test("AUDIT Kurva S: pekerjaan bebas tanpa bab hilang meski bernilai di RAB", () => {
+  const a = mkSheet("PA", [{ id: "gA", start: 0, dur: 2, items: [{ qty: 1, price: 100000 }] }]);
+  const p: Project = { ...a, items: [...a.items, { id: "FREE", level: 0, type: "item", name: "Pekerjaan bebas", qty: 1, price: 300000 }] };
+  approx(compute(p).totalDirect, 400000);
+  assert.equal(activities(p).filter(a => !a.summary).length, 1);
+  approx(sCurve(p)[2], 100);
+  const k = kendaliO(p);
+  approx(k.points.at(-1)?.planCost, 100000);
+  assert.ok(!codes(k.issues).includes("tanpa-jadwal"));
+});
+
+test("AUDIT Kurva S: gedung lain belum dijadwalkan tidak menambah PV dan diberi peringatan", () => {
+  const a = mkSheet("PA", [{ id: "gA", start: 0, dur: 2, items: [{ qty: 1, price: 100000 }] }]);
+  const b = mkSheet("PB", [{ id: "gB", start: 0, dur: 4, items: [{ qty: 1, price: 300000 }] }]);
+  const p = multi(a, "RA", [node("RA", "rab", null, "A"), node("RB", "rab", null, "B")], { RB: { ...b, sched: {} } });
+  const k = kendaliO(p);
+  approx(k.points.at(-1)?.planPct, 25);
+  approx(k.points.at(-1)?.planCost, 100000);
+  assert.ok(k.issues.some(i => i.code === "tanpa-jadwal" && i.sheetId === "RB"));
+});
+
+test("cakupan memisahkan Rp100.000 terjadwal dan Rp300.000 pekerjaan bebas", () => {
+  const a = mkSheet("PA", [{ id: "gA", start: 0, dur: 2, items: [{ qty: 1, price: 100000 }] }]);
+  const p: Project = { ...a, items: [...a.items, { id: "FREE", level: 0, type: "item", name: "Pekerjaan bebas", qty: 1, price: 300000 }] };
+  const coverage = kendaliO(p).coverage[0];
+  assert.equal(coverage.budget, 400000);
+  assert.equal(coverage.scheduled, 100000);
+  assert.equal(coverage.unscheduled, 300000);
+  assert.equal(coverage.scheduled / coverage.budget, 0.25);
+  assert.deepEqual(coverage.unscheduledItems.map((i) => i.itemId), ["FREE"]);
+});
+
+test("Dokumen 29 seluruh proyek memakai titik Kendali yang sama setelah pindah sheet", () => {
+  const a = mkSheet("PA", [{ id: "gA", start: 0, dur: 2, items: [{ qty: 1, price: 100000 }] }]);
+  const b = mkSheet("PA", [{ id: "gB", start: 0, dur: 4, items: [{ qty: 1, price: 300000 }] }]);
+  const p = multi(a, "RA", [node("RA", "rab", null, "A"), node("RB", "rab", null, "B")], { RB: b });
+  const build = (project: Project) => G4["29"]({ ...ctxOf60(project), scheduleScope: "semua" });
+  const doc = build(p);
+  assert.deepEqual(doc.blockers, []);
+  assert.deepEqual(doc.sections, build(switchSheet(p, "RB")).sections);
+  const rows = doc.sections[0].rows;
+  assert.equal(rows[2][2], 62.5);
+  assert.equal(rows.at(-1)?.[4], 400000);
+  assert.deepEqual(doc.sections[1].rows.map(row => row.slice(1)), [[100000, 100000, 0, 0], [300000, 300000, 0, 0]]);
+});
+
+test("Dokumen 29 gedung terpilih tidak memasukkan RAB aktif di luar gedung", () => {
+  const a = mkSheet("P", [{ id: "gA", start: 0, dur: 2, items: [{ qty: 1, price: 100000 }] }]);
+  const b = mkSheet("P", [{ id: "gB", start: 0, dur: 4, items: [{ qty: 1, price: 300000 }] }], { calendar: "2026-01-12" });
+  const p = multi(a, "RA", [node("GA", "gedung", null, "Gedung A"), node("GB", "gedung", null, "Gedung B"), node("RA", "rab", "GA", "RAB A"), node("RB", "rab", "GB", "RAB B")], { RB: b });
+  const k = kendaliO(p, { rootId: "GB" });
+  assert.deepEqual(k.sheets.map(s => s.id), ["RB"]);
+  assert.equal(k.anchorDate, "2026-01-12");
+  const build = (project: Project) => G4["29"]({ ...ctxOf60(project), scheduleScope: "gedung:GB" });
+  const result = build(p);
+  assert.deepEqual(result.blockers, []);
+  assert.deepEqual(result.sections, build(switchSheet(p, "RB")).sections);
+  const activeBuilding = (project: Project) => G4["29"]({ ...ctxOf60(project), scheduleScope: "gedung-aktif" });
+  assert.equal(activeBuilding(p).sections[0].rows.at(-1)?.[4], 100000);
+  assert.deepEqual(activeBuilding(switchSheet(p, "RB")).sections, result.sections);
+  assert.equal(result.sections[0].rows[2][2], 50);
+  assert.equal(result.sections[0].rows.at(-1)?.[4], 300000);
+  const invalid = G4["29"]({ ...ctxOf60(p), scheduleScope: "gedung:hilang" });
+  assert.match(invalid.blockers[0], /tidak ditemukan/);
+  assert.deepEqual(kendaliO(p, { rootId: "hilang" }).sheets, []);
+});
+
+test("XLSX Dokumen 29 membaca kembali PV dan pekerjaan bebas dalam gedung terpilih", () => {
+  const a = mkSheet("P", [{ id: "gA", start: 0, dur: 2, items: [{ qty: 1, price: 900000 }] }]);
+  const b = mkSheet("P", [{ id: "gB", start: 0, dur: 4, items: [{ qty: 1, price: 300000 }] }]);
+  b.items.push({ id: "B-FREE", level: 0, type: "item", name: "Pekerjaan bebas B", qty: 1, price: 120000 });
+  const p = multi(a, "RA", [node("GA", "gedung", null, "Gedung A"), node("GB", "gedung", null, "Gedung B"), node("RA", "rab", "GA", "RAB A"), node("RB", "rab", "GB", "RAB B")], { RB: b });
+  const report = G4["29"]({ ...ctxOf60(p), scheduleScope: "gedung:GB" });
+  const cells = openXlsx(emitReportXlsx(report, p)).sheets.flatMap(sheet => parseCells(sheet.xml));
+  assert.ok(cells.some(cell => cell.col === 4 && Number(cell.v) === 300000), "PV Rp300.000 masuk kolom nilai rencana");
+  assert.ok(cells.some(cell => cell.text === "Pekerjaan bebas B"));
+  assert.ok(cells.some(cell => Number(cell.v) === 120000));
+  assert.ok(!cells.some(cell => Number(cell.v) === 900000 || cell.text?.includes("Gedung A")));
 });

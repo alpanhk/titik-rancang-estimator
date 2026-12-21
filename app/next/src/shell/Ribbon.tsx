@@ -327,10 +327,11 @@ export function Ribbon() {
   const showSampleHint = !!p && p.id === SAMPLE_ID && ls.hint;
   return (
     <div className={cls("ribbon", compact && "cp")} ref={wrap}>
-      <div className="rb-tabs" role="tablist" aria-label="Tab Ribbon">
+      <div className="rb-tabs">
         <button className="rb-file" data-act="file" title="Proyek baru, buka, simpan, ekspor, reset simulasi" onClick={() => appStore.set({ file: !appStore.get().file })}>
           File
         </button>
+        <div className="rb-tablist" role="tablist" aria-label="Tab Ribbon">
         {tabs.map((t, ti) => (
           <button
             key={t.id}
@@ -358,6 +359,7 @@ export function Ribbon() {
             {t.label}
           </button>
         ))}
+        </div>
         <span className="grow" />
         {showSampleHint && (
           <span className="rb-hint" title="Anda sedang membuka proyek contoh. Semua perubahan tersimpan di browser ini saja.">

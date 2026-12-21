@@ -143,6 +143,8 @@ export interface VolumeTable {
   /** Versi bentuk tabel untuk migrasi; kosong = 1. */
   schema?: number;
   columns: VolumeColumn[];
+  /** Slot alamat rumus A1, independen dari urutan tampilan; null = kolom terhapus. */
+  formulaColumnOrder?: (string | null)[];
   rows: VolumeTableRow[];
   /** Satu kolom keluaran aktif per tabel; kosong = tabel belum berkeluaran. */
   outputColumnId?: string;

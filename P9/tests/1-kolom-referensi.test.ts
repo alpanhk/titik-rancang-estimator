@@ -14,6 +14,7 @@ import {
   toggleColumnHidden,
   visibleColumns,
 } from "@/domain/volumeP2";
+import { normalizeVolumeTable } from "@/domain/volumeP1";
 import { buildRefGraph, refIssues } from "@/domain/volumeP4";
 import { columnDeleteImpact, cellIssues } from "@/domain/volumeP9";
 import type { VolumeColumn, VolumeTable } from "@/domain/types";
@@ -148,4 +149,17 @@ test("HIDE/REORDER tidak mengubah graf referensi ID maupun daftar masalahnya", (
   item.volTables = [hidden];
   const issuesAfter = refIssues(p2).map((i) => `${i.code}|${i.msg}`).sort();
   assert.deepEqual(issuesAfter, issuesBefore, "hide tidak boleh memunculkan/menghilangkan masalah referensi");
+});
+
+test("alamat rentang tetap setelah pindah, hide, JSON, dan pulihkan susunan", () => {
+  const t = tableA();
+  t.rows[2].cells["VC-A-ISI"].raw = "=SUM(C1:C2)*0,5";
+  const moved = moveColumnInTable(t, "VC-A-ISI", -2);
+  const hidden = applyPrefsToTable(moved, { hidden: ["VC-A-P"] });
+  const normalized = normalizeVolumeTable(JSON.parse(JSON.stringify(hidden)));
+  assert.ok(typeof normalized !== "string");
+  assert.equal(outputOf(normalized), outputOf(t));
+  const restored = applyPrefsToTable(normalized, { order: t.columns.map(c => c.id) });
+  assert.deepEqual(restored.rows, t.rows);
+  assert.equal(outputOf(restored), outputOf(t));
 });

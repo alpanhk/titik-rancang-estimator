@@ -5,9 +5,10 @@
 // Tidak menghitung ulang rumus volume sendiri: hasil rincian memakai mesin domain/volume.ts
 // dan anti hitung ganda memakai aturan keluaran aktif volumeP1.itemVolumeSource.
 import { compute } from "./compute";
+import { switchSheet } from "./multiO";
 import type { Computed, Row } from "./compute";
 import { VOL_KINDS, volRowValue } from "./volume";
-import { hasItemRefs, resolveVolumeNode } from "./volumeA12";
+import { evaluateTableA12, hasItemRefs, resolveVolumeNode } from "./volumeA12";
 import {
   VOLUME_ISSUE_CODES,
   activeOutputColumn,
@@ -515,6 +516,7 @@ function buildItemGroup(view: VolumeSheetView, sp: Project, r: Row, chapterPath:
   const item = r.item;
   const src = itemVolumeSource(item);
   const refAware = hasItemRefs(item);
+  let evaluatedVolume: number | undefined;
   const metaInfo = inheritedItemMetaWithSources(sp.items, item.id);
   const meta = metaInfo.meta;
   for (const k of ["gambar", "revisi"] as const) {
@@ -528,8 +530,16 @@ function buildItemGroup(view: VolumeSheetView, sp: Project, r: Row, chapterPath:
     const t = activeVolumeTable(item);
     if (t) {
       const m = mapTableColumns(t);
+      // Gunakan evaluasi yang sama dengan RAB untuk tabel tanpa referensi graf.
+      // Cache asli tetap tersedia untuk audit dan tidak berubah saat ekspor.
+      const evaluated = refAware ? undefined : evaluateTableA12(t);
+      if (evaluated) {
+        evaluatedVolume = evaluated.output.filled ? evaluated.output.value : Number.NaN;
+        issues.push(...evaluated.issues.map((issue) => ({ ...issue, sheetId: view.sheetId, itemId: item.id })));
+      }
       t.rows.forEach((row, i) => {
-        const d = tableDetailRow(t, row, i, m, meta, o, detailMeta);
+        const evaluatedRow = evaluated?.rows[i];
+        const d = tableDetailRow(t, evaluatedRow ? { ...row, cells: evaluatedRow.cells } : row, i, m, meta, o, detailMeta);
         if (d) details.push(d);
         else skippedTableRows++;
       });
@@ -559,7 +569,7 @@ function buildItemGroup(view: VolumeSheetView, sp: Project, r: Row, chapterPath:
     if (d.isi > 0) bruto += d.isi;
     else if (d.isi < 0) potongan += -d.isi;
   }
-  const rawVolume = refAware ? resolveVolumeNode(root, view.sheetId, { itemId: item.id }) : src.value;
+  const rawVolume = refAware ? resolveVolumeNode(root, view.sheetId, { itemId: item.id }) : evaluatedVolume ?? src.value;
   const empty = !isNum(rawVolume);
   const volume = isNum(rawVolume) ? rawVolume : 0;
   if (empty) {
@@ -765,8 +775,8 @@ export interface VolumeRabReconciliation {
 
 /**
  * Bandingkan volume dokumen 08 (detail) dengan volume RAB per pekerjaan.
- * RAB = compute(sheet).byId(item).volume apa adanya (belum memakai tabel fleksibel
- * sampai wiring A12). Tidak menjumlahkan beda satuan: satu baris = satu item.
+ * Hitung RAB dengan sheet sumber aktif tanpa melepas konteks Multi-RAB.
+ * Tidak menjumlahkan beda satuan: satu baris = satu item.
  */
 export function reconcileWithRab(p: Project, doc: VolumeDocModel): VolumeRabReconciliation[] {
   const viewById = new Map(sheetViews(p).map((v) => [v.sheetId, v]));
@@ -780,7 +790,7 @@ export function reconcileWithRab(p: Project, doc: VolumeDocModel): VolumeRabReco
       let c = cache.get(view.sheetId);
       if (!c) {
         try {
-          c = compute(view.project);
+          c = compute(switchSheet(p, view.sheetId));
           cache.set(view.sheetId, c);
         } catch {
           c = undefined;
@@ -800,7 +810,7 @@ export function reconcileWithRab(p: Project, doc: VolumeDocModel): VolumeRabReco
       note = "cocok dengan RAB";
       status = "cocok";
     } else if (g.sourceKind === "table") {
-      note = "dokumen memakai keluaran tabel aktif; RAB belum memakai tabel (wiring A12)";
+      note = "keluaran tabel aktif berbeda dari volume RAB";
       status = "beda";
     } else if (g.sourceKind === "qty") {
       note = "volume manual langsung";

@@ -1,5 +1,6 @@
 "use client";
 // Pelaporan: pratinjau cetak, parameter laporan, dan dokumen Bantuan.
+import { useMemo } from "react";
 import { Download, Printer } from "lucide-react";
 import { cls } from "@/core/cls";
 import { fmt, rp, terbilang } from "@/core/format";
@@ -12,6 +13,7 @@ import { cellVal, type Cell, type Column, type ReportDoc } from "@/domain/report
 import type { Project } from "@/domain/types";
 import type { VolumeDocMode, VolumeDocOptions } from "@/domain/volumeP7";
 import { bbsLength, bbsTotal, bbsWeight, cashFlow, criticalPath, fmtDate, weekDate } from "@/domain/integration";
+import { validateFinal } from "@/domain/volumeP9";
 import { sheetViews } from "@/domain/volumeP1";
 import { exportBlockerSummary, exportReadiness } from "@/domain/revisionGuard";
 import { COMMANDS, runCmd } from "@/registry/commands";
@@ -164,6 +166,7 @@ export function LaporanDoc(_: PanelProps) {
   const p = useProject();
   const c = useComputed();
   const [type] = useUi("lap.type", "rab");
+  const [scheduleScope] = useUi<string>("lap.scheduleScope", "aktif");
   // Setelan pratinjau cetak dokumen volume 08/09 (terpisah dari susunan kolom tampilan grid).
   const [volMode] = useUi("lap.volmode", "konvensional");
   const [volScope] = useUi("lap.volscope", "aktif");
@@ -174,6 +177,7 @@ export function LaporanDoc(_: PanelProps) {
   const [volSource] = useUi("lap.volsource", false);
   const ref = usePersistScroll(`lap:${type}`);
   const ver = useVersionedSummary(p);
+  const volumeBlocked = useMemo(() => p ? validateFinal(p).blocked : true, [p]);
   if (!p || !c) return null;
   const effId = reportIdOf(type);
   const title = type === "need" ? "Kebutuhan Sumber Daya" : (REPORT60_META.find((m) => m.id === effId)?.title ?? "");
@@ -187,6 +191,7 @@ export function LaporanDoc(_: PanelProps) {
   const verErrs = ver.status === "ok" ? ver.response.issues.filter((i) => i.sev === "error") : [];
   const readiness = exportReadiness(p, { integrityErrors: finalErrs.length, versionedErrors: verErrs });
   let body = null;
+  let reportHeld = false;
   if (effId === "08" || effId === "09") {
     const volOpts: Partial<VolumeDocOptions> = {
       mode: volMode as VolumeDocMode,
@@ -198,6 +203,7 @@ export function LaporanDoc(_: PanelProps) {
       showSource: volSource,
     };
     const doc60 = effId === "08" ? backupVolumeWith(volOpts)(ctxOf60(p, c)) : rekapVolumeWith(volOpts)(ctxOf60(p, c));
+    reportHeld = doc60.blockers.length > 0;
     body = <Report60View doc={doc60} p={p} />;
   } else if (effId === "18") {
     body = <table><thead><KopRow cols={7} title={title} p={p} /><tr><th>Pekerjaan</th><th>Mark</th><th>Ø</th><th>Bentuk</th><th className="num">Panjang/btg</th><th className="num">Jumlah</th><th className="num">Berat (kg)</th></tr></thead><tbody>
@@ -220,7 +226,8 @@ export function LaporanDoc(_: PanelProps) {
       </>
     );
   } else if (type !== "need" && REPORT_BUILDERS[effId]) {
-    const doc60 = REPORT_BUILDERS[effId](ctxOf60(p, c));
+    const doc60 = REPORT_BUILDERS[effId]({ ...ctxOf60(p, c), scheduleScope });
+    reportHeld = doc60.blockers.length > 0;
     body = <Report60View doc={doc60} p={p} />;
   } else {
     const needs = resourceNeeds(p);
@@ -303,7 +310,7 @@ export function LaporanDoc(_: PanelProps) {
         </div>
       )}
       <div className="paper-wrap" ref={ref}>
-        <div className="paper">
+        <div className="paper" data-report-print={readiness.exportBlocked || volumeBlocked || reportHeld || ver.status !== "ok" ? "blocked" : "ready"}>
           {body}
           <div className="sim">{reportFooterText(!!p.sample)}</div>
         </div>
@@ -317,6 +324,7 @@ export function LapParamPanel(_: PanelProps) {
   const c = useComputed();
   const ver = useVersionedSummary(p);
   const [type, setType] = useUi("lap.type", "rab");
+  const [scheduleScope, setScheduleScope] = useUi<string>("lap.scheduleScope", "aktif");
   const [depth, setDepth] = useUi("lap.depth", 3);
   const [harga, setHarga] = useUi("lap.harga", true);
   const [paper, setPaper] = useUi("lap.paper", "A4");
@@ -351,6 +359,17 @@ export function LapParamPanel(_: PanelProps) {
             <span>{d}</span>
           </button>
         ))}
+        {reportIdOf(type) === "29" && p.multiRab && (
+          <label className="frm">Cakupan Kurva S
+            <select className="ni" value={scheduleScope} onChange={(event) => setScheduleScope(event.target.value)}>
+              <option value="aktif">RAB aktif</option>
+              <option value="gedung-aktif">Gedung aktif</option>
+              <option value="semua">Seluruh proyek</option>
+              {scheduleScope.startsWith("gedung:") && !p.multiRab.nodes.some(n => n.kind === "gedung" && `gedung:${n.id}` === scheduleScope) && <option value={scheduleScope} disabled>Gedung sebelumnya tidak tersedia</option>}
+              {p.multiRab.nodes.filter(n => n.kind === "gedung").map(n => <option key={n.id} value={`gedung:${n.id}`}>Gedung: {n.name}</option>)}
+            </select>
+          </label>
+        )}
         {isVolDoc && (
           <>
             <div className="sub-h">Format dokumen volume (08/09)</div>

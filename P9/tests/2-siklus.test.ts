@@ -120,3 +120,30 @@ test("kontrak: refIssues melaporkan siklus lintas gedung yang sama dengan resolv
   const issues = refIssues(p, g);
   assert.ok(issues.some((i) => i.code === "VOL-REF-CYCLE"), `refIssues tidak melihat siklus item->baris->item: ${JSON.stringify(issues)}`);
 });
+
+test("refIssues mengikuti agregasi sheet tanpa menambah sisi penghapusan eksplisit", () => {
+  const p = multiTwoBuildings();
+  const ib = p.multiRab!.sheets[SHEET_B].items.find((x) => x.id === "IB-1")!;
+  ib.vol = [{ id: "VB-SHEET", ket: "kembali ke sheet sendiri", kind: "n", n: 1, ref: { kind: "sheet", id: SHEET_B } }];
+  const g = buildRefGraph(p);
+  const before = [...g.out].map(([key, edges]) => [key, [...edges]]);
+  assert.ok(refIssues(p, g).some((i) => i.code === "VOL-REF-CYCLE" && i.sheetId === SHEET_B));
+  assert.deepEqual([...g.out], before);
+});
+
+test("siklus alias lintas baris membatalkan sel dependen, bukan mengambil cache", () => {
+  const t: import("@/domain/types").VolumeTable = {
+    id: "VT-CHAIN", name: "Siklus", columns: [
+      { id: "PARAM-X", name: "NilaiX", type: "formula" as const },
+      { id: "PARAM-Y", name: "NilaiY", type: "formula" as const },
+    ], outputColumnId: "PARAM-Y", rows: [
+      { id: "r1", cells: { "PARAM-X": { raw: "=B2", value: 7 }, "PARAM-Y": { raw: "=NilaiX+1", value: 8 } } },
+      { id: "r2", cells: { "PARAM-Y": { raw: "=A1", value: 7 } } },
+    ],
+  };
+  for (const ev of [evaluateTable(t), evaluateTableA12(t)]) {
+    assert.equal(ev.output.filled, 0);
+    assert.match(ev.rows[0].cells["PARAM-Y"].msg ?? "", /A1 → B2 → A1/);
+    assert.equal(ev.rows[0].cells["PARAM-Y"].value, null);
+  }
+});

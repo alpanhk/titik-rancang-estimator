@@ -1,3 +1,4 @@
+import { formulaColumnOrder } from "./volumeA12";
 // P9 (A9) — PEMERIKSAAN DATA & AUDIT PERUBAHAN.
 // Kontrak: P/agen/1/api.md bagian 7.7 (aturan ROADMAP P6).
 //
@@ -119,9 +120,11 @@ function columnLetter(index: number): string {
 /** Peta alamat A1 seluruh sel tabel (dibangun sekali per tabel, dipakai semua baris). */
 function tableCellMap(t: VolumeTable): Map<string, number | string> {
   const cells = new Map<string, number | string>();
+  const slots = formulaColumnOrder(t);
   t.rows.forEach((r, ri) => {
-    t.columns.forEach((c, ci) => {
-      const v = r.cells[c.id]?.value;
+    slots.forEach((id, ci) => {
+      if (id === null) return;
+      const v = r.cells[id]?.value;
       if (typeof v === "number" && Number.isFinite(v)) cells.set(`${columnLetter(ci)}${ri + 1}`, v);
       else if (typeof v === "string") cells.set(`${columnLetter(ci)}${ri + 1}`, v);
     });

@@ -1,3 +1,4 @@
+import { evaluateTableA12, formulaColumnOrder, tableFormulaContextA12 } from "./volumeA12";
 // P2 (A2) - WORKSHEET VOLUME: helper murni untuk grid fleksibel, tempel tabular,
 // pengisian relatif/absolut, susunan kolom, keluaran aktif dan autocomplete parameter.
 // Kontrak: P/agen/1/api.md §7.1. Mesin hitung/rumus SELALU dari P3 (volumeP3.ts) -
@@ -20,7 +21,7 @@ import {
   type VolumeIssue,
 } from "@/domain/volumeP1";
 import { VOL_KINDS, volRowValue } from "@/domain/volume";
-import { evaluateTableCell, parseNumberText, rowVolume, type FormulaContext } from "@/domain/volumeP3";
+import { evaluateTableCell, parseNumberText, rowVolume } from "@/domain/volumeP3";
 // Jembatan state SATU transaksi (kontrak A1 mewajibkan applyPaste/applyTablePaste di modul ini).
 import { getProject, setVolumeTable, setVolRows } from "@/state/project";
 
@@ -406,31 +407,12 @@ export function parseCellAddress(a: string): CellAddress | null {
   return { col: col - 1, row: Number(m[2]) };
 }
 
-const paramKey = (name: string): string => name.trim().replace(/[^A-Za-z0-9_]+/g, "_").replace(/^_+|_+$/g, "");
-
-/**
- * Konteks rumus untuk satu baris worksheet: sel A1 semua baris (nilai cache,
- * baris dihitung berurutan) + parameter bernama kolom baris ini.
- */
-export function tableFormulaContext(t: VolumeTable, rowIndex: number): FormulaContext {
-  const cells = new Map<string, number | string>();
-  const params: Record<string, number> = {};
-  for (let ri = 0; ri < t.rows.length; ri++) {
-    const row = t.rows[ri];
-    t.columns.forEach((col, ci) => {
-      const cell = row.cells[col.id];
-      const v = cell?.value;
-      if (typeof v === "number" && Number.isFinite(v)) cells.set(cellAddress(ci, ri + 1), v);
-      else if (typeof v === "string") cells.set(cellAddress(ci, ri + 1), v);
-      if (ri === rowIndex && typeof v === "number" && Number.isFinite(v)) {
-        const k = paramKey(col.name);
-        if (k) params[k] = v;
-        params[col.id] = v;
-      }
-    });
-  }
-  return { cells, params, decimalComma: true };
+/** Alamat logis tetap sama ketika kolom tampilan dipindahkan. */
+export function tableCellAddress(t: VolumeTable, columnId: string, row: number): string {
+  return cellAddress(formulaColumnOrder(t).indexOf(columnId), row);
 }
+
+export const tableFormulaContext = tableFormulaContextA12;
 
 export interface EvaluatedRow {
   rowId: string;
@@ -444,54 +426,9 @@ export interface EvaluatedTable {
   issues: VolumeIssue[];
 }
 
-/**
- * Evaluasi seluruh sel tabel memakai mesin P3. Rujukan sel/rentang dibaca
- * dari nilai cache tersimpan (semantik spreadsheet: tidak ada siklus tak
- * berujung); nilai formula yang dievaluasi di sini tidak menimpa cache.
- */
+/** Satu evaluator untuk worksheet, RAB, dan laporan. */
 export function evaluateTable(t: VolumeTable): EvaluatedTable {
-  const rows: EvaluatedRow[] = [];
-  const issues: VolumeIssue[] = [];
-  const outCol = tableOutputColumn(t);
-  let total = 0;
-  let filled = 0;
-  t.rows.forEach((row, ri) => {
-    const base = tableFormulaContext(t, ri);
-    // Konteks per baris dinaikkan saat kolom dievaluasi berurutan: ISI dapat
-    // dirujuk VOLUME (dan sebaliknya kolom sesudahnya) tanpa siklus tak berujung.
-    const cellsMap = new Map<string, number | string>(base.cells ?? []);
-    const paramsMap: Record<string, number> = { ...(base.params ?? {}) };
-    const ctx: FormulaContext = { ...base, cells: cellsMap, params: paramsMap };
-    const cells: Record<string, VolumeCell> = {};
-    const rowIssues: VolumeIssue[] = [];
-    t.columns.forEach((col, ci) => {
-      const cell = row.cells[col.id];
-      if (!cell) return;
-      const ev = evaluateTableCell(cell, col, ctx);
-      cells[col.id] = ev;
-      if (typeof ev.value === "number" && Number.isFinite(ev.value)) {
-        const key = col.name.trim().replace(/[^A-Za-z0-9_]+/g, "_").replace(/^_+|_+$/g, "");
-        if (key) paramsMap[key] = ev.value;
-        cellsMap.set(cellAddress(ci, ri + 1), ev.value);
-      }
-      if (ev.status === "error") rowIssues.push(issue(VOLUME_ISSUE_CODES.CELL, "error", `${col.name}: ${ev.msg ?? "nilai tidak sah"}`, { rowId: row.id }));
-      else if (ev.status === "warn") rowIssues.push(issue(VOLUME_ISSUE_CODES.CELL, "warn", `${col.name}: ${ev.msg ?? "periksa nilai"}`, { rowId: row.id }));
-    });
-    if (outCol) {
-      const v = cells[outCol.id]?.value;
-      if (typeof v === "number" && Number.isFinite(v)) {
-        total += v;
-        filled++;
-      }
-    }
-    issues.push(...rowIssues);
-    rows.push({ rowId: row.id, cells, issues: rowIssues });
-  });
-  return {
-    rows,
-    output: { columnId: outCol?.id, name: outCol?.name, value: total, filled },
-    issues,
-  };
+  return evaluateTableA12(t);
 }
 
 /** Teks mentah sel untuk formula bar (raw diutamakan; nilai cache sebagai cadangan). */
@@ -875,6 +812,7 @@ export function applyPrefsToTable(t: VolumeTable, prefs: VolColumnPrefs): Volume
   const order = orderedColumns(t, prefs);
   return {
     ...t,
+    ...(order.some((col, i) => col.id !== t.columns[i]?.id) ? { formulaColumnOrder: formulaColumnOrder(t) } : {}),
     columns: order.map((col) => {
       const next: VolumeColumn = { ...col };
       const label = prefs.label?.[col.id];
@@ -943,7 +881,7 @@ export function moveColumnInTable(t: VolumeTable, id: string, delta: number): Vo
   if (i < 0 || j < 0 || j >= t.columns.length) return t;
   const cols = [...t.columns];
   [cols[i], cols[j]] = [cols[j], cols[i]];
-  return { ...t, columns: cols };
+  return { ...t, columns: cols, formulaColumnOrder: formulaColumnOrder(t) };
 }
 
 // ---------- keluaran aktif ----------
@@ -1125,6 +1063,7 @@ export function removeColumnPermanently(t: VolumeTable, columnId: string): Volum
   const next: VolumeTable = {
     ...rest,
     columns: t.columns.filter((c) => c.id !== columnId),
+    formulaColumnOrder: formulaColumnOrder(t).map((id) => id === columnId ? null : id),
     rows: t.rows.map((r) => {
       const cells = { ...r.cells };
       delete cells[columnId];

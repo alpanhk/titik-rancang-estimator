@@ -15,7 +15,6 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { inflateSync } from "node:zlib";
 
 const here = dirname(fileURLToPath(import.meta.url)); // next/tools/qa
 const nextRoot = resolve(here, "..", "..");
@@ -43,10 +42,11 @@ rmSync(demoHtml, { force: true });
 if (!existsSync(demoHtml)) { check("X0-demo", false, "demo tidak dapat dibangun (resmi maupun QA)"); finish(2); }
 
 edgeExe = [
+  process.env.EDGE_PATH,
   "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
   "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
   "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-].find((p) => existsSync(p));
+].find((p) => p && existsSync(p));
 if (!edgeExe) { check("X0-edge", false, "Edge/Chrome tidak ditemukan"); finish(2); }
 
 // --- shim mesin kanonis untuk fixture next_compute ---
@@ -139,7 +139,6 @@ function connect(url) {
     ws.addEventListener("error", rej, { once: true });
   });
 }
-let mainTargetId = null;
 let client;
 const ev = async (expr) => {
   const r = await client.send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true });
@@ -202,7 +201,6 @@ async function previewValues() {
 
 try {
   const t0 = await waitTarget();
-  mainTargetId = t0.id;
   client = await connect(t0.webSocketDebuggerUrl);
   await client.send("Page.enable"); await client.send("Runtime.enable");
   await client.send("Page.addScriptToEvaluateOnNewDocument", { source: installerSrc });
@@ -312,12 +310,13 @@ try {
   check("X9b-tutup-fokus", reopened && focusAfterX === "DIV.rab-scroll", `sesudah tombol X tutup: fokus=${focusAfterX} jejak=${JSON.stringify(focusTrailX)} (kriteria menetap di .rab-scroll)`);
 
   // --- simpan-buka: reload, priceOv + revision + jejak utuh ---
+  const persistedBeforeReload = await poll(`(()=>{const p=JSON.parse(localStorage.getItem('tr.project.v1')||'{}').projects?.['QA-E2E'];return p?.priceOv?.['SYN-M']===4000 && (p.revision??0)>=1;})()`, 12000, "simpan otomatis sebelum reload");
   await client.send("Page.reload", {});
   await poll(`!!document.querySelector('.app') && document.querySelectorAll('[data-row]').length>0`, 60000, "muat ulang akhir");
   const footFinal = await pollFoot(790000, 30000);
   const lsFinal = await ev(`(()=>{try{const p=JSON.parse(localStorage.getItem('tr.project.v1')||'{}');const pr=p.projects?.['QA-E2E'];return pr?{ov:pr.priceOv||null,rev:pr.revision??null,traces:(pr.priceTraces||[]).map(t=>({r:t.resourceId,after:t.effectiveAfter}))}:null;}catch(e){return null;}})()`);
   const trOk = lsFinal && lsFinal.ov && lsFinal.ov["SYN-M"] === 4000 && (lsFinal.rev ?? 0) >= 1 && (lsFinal.traces || []).some((t) => t.r === "SYN-M" && t.after === 4000);
-  check("X13-simpan-buka", footFinal && trOk, `Jumlah=${await footJumlah()} tersimpan=${JSON.stringify(lsFinal)}`);
+  check("X13-simpan-buka", persistedBeforeReload && footFinal && trOk, `tersimpan sebelum reload=${persistedBeforeReload}; Jumlah=${await footJumlah()} tersimpan=${JSON.stringify(lsFinal)}`);
 
   // --- tampilan 1920x1080 ---
   await client.send("Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
@@ -326,7 +325,7 @@ try {
   const vis1920 = await ev(`(()=>{const f=document.querySelector('.rab-foot')?.getBoundingClientRect();const h=document.querySelector('.rh')?.getBoundingClientRect();return {foot:f?Math.round(f.bottom):null,head:h?Math.round(h.top):null,H:innerHeight};})()`);
   check("X14-tampilan-1920", vis1920 && vis1920.foot <= vis1920.H + 1 && vis1920.head >= 0, `footer=${JSON.stringify(vis1920)} berkas=rab-1920.png`);
 
-  // --- cetak PDF fisik (popup window.open + Page.printToPDF) + validasi angka ---
+  // --- cetak PDF fisik via CDP + validasi semua halaman ---
   await client.send("Emulation.setDeviceMetricsOverride", { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
   await sleep(300);
   await ev(`document.body.dispatchEvent(new KeyboardEvent("keydown",{key:"p",ctrlKey:true,bubbles:true,cancelable:true}))`);
@@ -334,20 +333,19 @@ try {
   const paperText = paperOk ? String(await ev(`document.querySelector('.paper')?.textContent||''`)) : "";
   check("X15a-laporan-paper", paperOk && paperText.includes("790"), `paper terbuka=${paperOk}; teks memuat 790=${paperText.includes("790")}`);
   let pdfOk = false, pdfDetail = "belum dicoba";
-  const tryPrint = async (label, sendFn) => {
+  const tryPrint = async (label, sendFn, filename = "cetak-qa.pdf", minPages = 1) => {
     try {
       const pdf = await sendFn();
       const buf = Buffer.from(pdf.data, "base64");
-      const pdfPath = join(e2eDir, "cetak-qa.pdf");
+      const pdfPath = join(e2eDir, filename);
       writeFileSync(pdfPath, buf);
-      // Validasi angka: utama PyMuPDF (teks PDF Chromium ter-subset), cadangan inflate zlib.
-      let numOk = false, how = "zlib";
-      try {
-        const ex = spawnSync("py", [join(here, "pdf-extract.py"), pdfPath], { encoding: "utf8" });
-        if ((ex.stdout || "").includes("digits790000=true")) { numOk = true; how = "PyMuPDF:" + (ex.stdout || "").split("\n").slice(0, 3).join(" "); }
-      } catch { /* lanjut cadangan */ }
-      if (!numOk) numOk = pdfDigits(buf).includes("790000");
-      return { ok: buf.length > 2000 && numOk, detail: `${label}: ukuran=${buf.length}B angka790000=${numOk} (${how}) berkas=cetak-qa.pdf` };
+      // Baca seluruh halaman dengan parser PDF independen; jangan menebak dari stream zlib.
+      const python = process.env.PYTHON_PATH || (process.platform === "win32" ? "py" : "python3");
+      const extracted = spawnSync(python, [join(here, "pdf-extract.py"), pdfPath], { encoding: "utf8" });
+      if (extracted.status !== 0) return { ok: false, detail: `${label}: parser PDF gagal (butuh Python + PyMuPDF): ${extracted.error?.message ?? extracted.stderr?.trim()}` };
+      const result = JSON.parse(extracted.stdout);
+      return { ok: buf.length > 2000 && result.hasAmount && result.pages >= minPages && !result.chromePages.length && !result.blankPages.length,
+        detail: `${label}: ukuran=${buf.length}B pemeriksaan=${JSON.stringify(result)} berkas=${filename}` };
     } catch (e) { return { ok: false, detail: `${label} galat: ${e.message}` }; }
   };
   if (paperOk) {
@@ -357,24 +355,22 @@ try {
     const r1 = await tryPrint("utama(print-media)", () => client.send("Page.printToPDF", { printBackground: true, preferCSSPageSize: true }));
     await client.send("Emulation.setEmulatedMedia", { media: "" });
     pdfOk = r1.ok; pdfDetail = r1.detail;
-    if (!pdfOk) {
-      // Cadangan: jalur aplikasi window.open -> dokumen cetak popup.
-      await ev(`document.body.dispatchEvent(new KeyboardEvent("keydown",{key:"p",ctrlKey:true,bubbles:true,cancelable:true}))`);
-      const t0 = Date.now(); let popup = null;
-      while (Date.now() - t0 < 25000 && !popup) {
-        try { const l = await listTargets(); popup = l.find((t) => t.type === "page" && t.id !== mainTargetId && t.webSocketDebuggerUrl); } catch { /* tunggu */ }
-        if (!popup) await sleep(300);
-      }
-      if (popup) {
-        const pc = await connect(popup.webSocketDebuggerUrl);
-        await pc.send("Page.enable");
-        const r2 = await tryPrint("popup", () => pc.send("Page.printToPDF", { printBackground: true, preferCSSPageSize: true }));
-        pdfOk = r2.ok; pdfDetail = r1.detail + " | " + r2.detail;
-        try { pc.ws.close(); } catch { /* abaikan */ }
-      }
-    }
+
   }
   check("X15-pdf", pdfOk, pdfDetail);
+  const renderPdf = () => client.send("Page.printToPDF", { printBackground: true, preferCSSPageSize: true });
+  if (paperOk) {
+    // Gunakan isi laporan sintetis yang sama agar benar-benar melewati satu halaman.
+    await ev(`(()=>{const table=document.querySelector('.paper table'); const body=table?.tBodies[0]; if(!body) return false; const originals=[...body.rows]; for(let i=0;i<30;i++)for(const row of originals){const copy=row.cloneNode(true); copy.dataset.qaPrintClone="1"; body.appendChild(copy);}return true;})()`);
+    const multi = await tryPrint("cetak banyak halaman", renderPdf, "cetak-qa-multi.pdf", 2);
+    await ev(`document.querySelectorAll('[data-qa-print-clone]').forEach(node=>node.remove())`);
+    check("X15b-pdf-multipage", multi.ok, multi.detail);
+    const clicked = await ev(`(()=>{window.print=()=>{window.__qaPrintRequests=(window.__qaPrintRequests||0)+1;}; const button=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Cetak / PDF'&&!b.disabled);if(!button)return false;button.click();return true;})()`);
+    const mounted = clicked && await poll(`!!document.querySelector('#tr-print-root') && window.__qaPrintRequests===1`, 5000, "akar tombol cetak");
+    const direct = mounted ? await tryPrint("tombol Cetak/PDF", renderPdf, "cetak-qa-tombol.pdf") : { ok: false, detail: "akar cetak tidak terpasang" };
+    check("X15c-pdf-tombol", direct.ok, direct.detail);
+  }
+
 
   // --- X17 filter wilayah katalog (baca-saja): ganti konteks cari, total RAB tak berubah ---
   await ev(`(()=>{const els=[...document.querySelectorAll('button,[role="tab"]')];const t=els.find(e=>(e.textContent||'').trim()==='RAB')||els.find(e=>(e.textContent||'').trim().startsWith('RAB'));if(t)t.click();})()`);
@@ -407,22 +403,6 @@ try {
   await sleep(800);
   for (let i = 0; i < 6; i++) { try { rmSync(profileDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 300 }); break; } catch { await sleep(600); } }
   try { rmSync(demoHtml, { force: true }); } catch { /* abaikan */ }
-}
-
-function pdfDigits(buf) {
-  const s = buf.toString("latin1");
-  const texts = [];
-  const re = /stream\r?\n/g; let m;
-  while ((m = re.exec(s))) {
-    const start = m.index + m[0].length;
-    const end = s.indexOf("endstream", start);
-    if (end < 0) break;
-    try { texts.push(inflateSync(buf.subarray(start, end)).toString("latin1")); } catch { /* bukan flate */ }
-  }
-  const joined = texts.join("\n");
-  const shown = [...joined.matchAll(/\((?:\\.|[^()\\])*\)\s*(?:Tj|')/g)].map((x) => x[0].replace(/\\\(/g, "(").replace(/\\\)/g, ")"));
-  const tj = [...joined.matchAll(/\[(.*?)\]\s*TJ/gs)].map((x) => [...x[1].matchAll(/\((?:\\.|[^()\\])*\)/g)].map((y) => y[0].slice(1, -1)).join(""));
-  return (shown.join("") + tj.join("")).replace(/[^0-9]/g, "");
 }
 
 function finish(code) {

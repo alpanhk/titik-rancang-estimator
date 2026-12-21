@@ -41,12 +41,15 @@ export const freezePersist = () => {
 
 export function createStore<T extends object>(init: T, persistKey?: string, pick?: (s: T) => Partial<T>): Store<T> {
   let state = init;
+  // Acuan penyimpanan untuk menolak snapshot proyek yang sudah tertinggal.
+  let persistedRaw: string | null | undefined;
   // Status persist awal: "idle" = belum pernah tertulis pada sesi ini,
   // "ok" hanya bila simpanan lama berhasil dimuat, "failed" bila simpanan rusak.
   let persist: PersistState = { status: persistKey && isBrowser ? "idle" : "none", error: null, at: null };
   if (persistKey && isBrowser) {
     try {
       const raw = localStorage.getItem(persistKey);
+      persistedRaw = raw;
       if (raw !== null) {
         const parsed: unknown = JSON.parse(raw);
         if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error("bentuk data tidak dikenal");
@@ -78,6 +81,15 @@ export function createStore<T extends object>(init: T, persistKey?: string, pick
     // Tulis lalu verifikasi dengan membaca kembali; cocok persis baru berstatus "ok".
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
+        // Periksa setiap penulisan, termasuk autosave dan beforeunload.
+        // localStorage sendiri tidak menawarkan compare-and-swap atomik.
+        if (persistKey === "tr.project.v1") {
+          const current = localStorage.getItem(persistKey);
+          if (current !== persistedRaw && current !== payload) {
+            setPersist("failed", "Proyek tersimpan berubah di tab lain. Ekspor cadangan perubahan di tab ini sebelum memuat ulang.", persist.at);
+            return;
+          }
+        }
         localStorage.setItem(persistKey, payload);
       } catch (e) {
         setPersist("failed", quotaMessage(e), persist.at);
@@ -91,6 +103,7 @@ export function createStore<T extends object>(init: T, persistKey?: string, pick
         return;
       }
       if (back === payload) {
+        persistedRaw = back;
         setPersist("ok", null, Date.now());
         return;
       }

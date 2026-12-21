@@ -18,7 +18,7 @@ import {
   applyPrefsToTable,
   applyTablePaste,
   autocompleteParameters,
-  cellAddress,
+  tableCellAddress,
   cellDisplay,
   cellRawText,
   cellStatus,
@@ -338,9 +338,9 @@ export function VolumeTable({ panelId, itemId, readOnly }: VolumeTableProps) {
     else if (move === "left") moveFocus(0, -1);
   };
 
-  const onCellClick = (r: number, col: VolumeColumn, colIndexAll: number) => {
-    if (editing && editing.text.trim().startsWith("=")) {
-      const addr = cellAddress(colIndexAll, r + 1);
+  const onCellClick = (r: number, col: VolumeColumn) => {
+    if (active && editing && editing.text.trim().startsWith("=")) {
+      const addr = tableCellAddress(active, col.id, r + 1);
       const before = editing.text.slice(0, editing.caret);
       const after = editing.text.slice(editing.caret);
       const next = `${before}${addr}${after}`;
@@ -736,7 +736,7 @@ export function VolumeTable({ panelId, itemId, readOnly }: VolumeTableProps) {
 
           <div className="vp2-formula" data-testid="vp2-formula-bar" style={{ display: "flex", alignItems: "center", gap: 4, border: "1px solid var(--line2)", borderRadius: 4, padding: "2px 4px", position: "relative" }}>
             <span className="chip" style={{ minWidth: 54, justifyContent: "center" }} title="Alamat sel aktif">
-              {focusCol ? `${cellAddress(active.columns.findIndex((c) => c.id === focusCol.id), focus.r + 1)} · ${labelOf(focusCol, prefs)}` : "—"}
+              {focusCol ? `${tableCellAddress(active, focusCol.id, focus.r + 1)} · ${labelOf(focusCol, prefs)}` : "—"}
             </span>
             <input
               ref={inputRef}
@@ -945,7 +945,6 @@ export function VolumeTable({ panelId, itemId, readOnly }: VolumeTableProps) {
                       const status = cellStatus(cell);
                       const isFocus = ri === focus.r && col.id === focusCol?.id;
                       const editingHere = isFocus && !!editing;
-                      const ci = active.columns.findIndex((c) => c.id === col.id);
                       const isStd = (VOL_STANDARD_KEYS as readonly string[]).some((k) => `VCSTD-${k.toUpperCase()}` === col.id);
                       const stdKey = isStd ? (VOL_STANDARD_KEYS.find((k) => `VCSTD-${k.toUpperCase()}` === col.id) as (typeof VOL_STANDARD_KEYS)[number]) : null;
                       const display = stdKey === "no" ? String(ri + 1) : stdKey === "uraian" ? item.name : stdKey === "sat" ? item.unit ?? "" : cellDisplay(cell, { ...col, dec: decOf(col, prefs) });
@@ -957,7 +956,7 @@ export function VolumeTable({ panelId, itemId, readOnly }: VolumeTableProps) {
                           className={cls("vp2-cell", status === "error" && "vp2-err", status === "warn" && "vp2-warn", isFocus && "sel")}
                           style={{ width: colWidthOf(col, prefs), minWidth: colWidthOf(col, prefs), ...stickyStyle(vi), background: isFocus ? undefined : vi < 3 && freeze ? "var(--bg, #fff)" : undefined }}
                           title={cell?.msg ?? helpOf(col)}
-                          onClick={() => onCellClick(ri, col, ci)}
+                          onClick={() => onCellClick(ri, col)}
                           onDoubleClick={() => editable && beginEdit(ri, col)}
                           onPointerEnter={() => fillFrom && setFillTo({ r: ri, c: col.id })}
                         >
